@@ -357,6 +357,10 @@ bun run example
 `bun run check` runs builds, typechecking, lint, formatting checks, tests, and
 packaged-consumer verification.
 
+Oxlint loads the locally vendored [anti-slop rules](lint-rules/UPSTREAM.md)
+alongside the existing native and Stylistic rules. The installation record documents
+the pinned source, boundary-policy exceptions, and outstanding migration findings.
+
 See [architecture and ownership](docs/architecture.md),
 [testing conventions](docs/testing.md), the [script guide](scripts/README.md),
 and [project conventions](AGENTS.md).
