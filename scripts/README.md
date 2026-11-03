@@ -36,16 +36,37 @@ forward to the owning package. `example:http` connects to an already-running gat
 
 ## Optional diagnostics
 
-`bun run eval:search` runs a deterministic offline search-quality comparison with
-the previous ranker: graded relevance metrics, per-query results, and regression
-gates. It makes no model/provider calls. See the
-[search evaluation guide](../docs/search-evaluation.md) for the dataset and limits.
+Production search is generic BM25 over runtime MCP listings, owned by
+`packages/mcp`. Keep two optional search diagnostics, separate from normal tests:
+
+```sh
+bun run eval:search --verify  # Offline integrity and ranker-contract checks
+bun run eval:search           # Current BM25 versus fixed baselines, both real catalogs
+bun run bench:search          # Current catalog/discovery performance and capacity
+```
+
+The relevance comparison uses 140 pinned Git/GitHub definitions and 29 unchanged
+authored tasks, each with request/concise-query formulations. It includes the
+current production BM25 through MCP's public API, plus the frozen historical gateway,
+Pi-style BM25, and OpenCode-style lexical baselines. Per-query results, paired
+differences, and failures are reported without requiring BM25 to win. The previously
+inspected dataset is regression evidence, not blind validation or real-user accuracy.
+`--development` selects only Git; the former `--heldout` flag is a legacy alias for
+the default full run. Neither command invokes models or target tools.
 
 `bun run bench:search` measures real catalog/discovery search with synthetic
-100/1,000/10,000-tool catalogs and a 1,000-tool long-description scenario. It reports
-build time, warm query median/p95, approximate retained heap, and discovery page
-size. It asserts basic search/pagination behavior but has no machine-specific
-latency gates. It makes no upstream or model calls.
+100/1,000/10,000/50,000-tool catalogs and a 1,000-tool long-description scenario.
+It reports first-call/warm median/p95/p99 latency, retained heap/peak RSS, queued
+bursts, event-loop stalls, rebuild samples, and discovery page size. Each case has
+an isolated child and 120-second watchdog. The benchmark has a 1 GiB phase-boundary
+RSS guard, not machine-specific latency gates; it exits nonzero on budget failures
+and retains partial results. Both maintained diagnostics emit JSON Lines and
+fingerprint the current MCP ranking source. See the [benchmark guide](../docs/search-benchmarks.md).
+
+Domain-specific synthetic suites and text/native model harnesses are
+[archived under `studies/search/`](studies/search/README.md). Their original
+judgments, thresholds, approval gates, fixtures, and measurements are retained;
+their former root command aliases are removed.
 
 Execution/memory/concurrency/reliability baselines, gateway soak, HTTP-idle probes,
 scripted agent validation, and the stdio observer remain opt-in. Their fixtures

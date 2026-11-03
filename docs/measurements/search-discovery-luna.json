@@ -1,0 +1,2830 @@
+{
+  "kind": "controlled-text-protocol-agent-discovery-pilot",
+  "model": {
+    "providerID": "openai",
+    "id": "gpt-6-luna",
+    "variant": "low"
+  },
+  "opencode": "2.2.5",
+  "controls": {
+    "algorithms": ["gateway-frozen", "opencode-style", "pi-style"],
+    "track": "text",
+    "scope": "mixed-with-optional-namespace-filter",
+    "tasks": [
+      "edit-existing-gist",
+      "organization-property-definitions",
+      "bookmark-repository",
+      "organization-discussion-categories",
+      "transfer-gist-ownership",
+      "set-gist-expiration"
+    ],
+    "repeats": 1,
+    "maxActions": 8,
+    "searchPageSize": 8,
+    "searchDescriptionChars": 320,
+    "inspectionMaxBytes": 32768,
+    "historyMaxBytes": 131072,
+    "protocol": "text JSON actions; no native tools",
+    "nativeToolPermissions": "deny-all",
+    "nativeAgentSteps": 2,
+    "targetExecutionAvailable": false
+  },
+  "hashes": {
+    "catalogs": "826efbdd87c2c6556c13c867cec84f899fa0d4bc3daef62116fcf838c32f0c2d",
+    "gateway": "6867328f48f2d540142d58b53d37e79e2f7c8f738d49e19e2296c300488a6f76",
+    "rankers": "afc91339d2a6a3d56aa6351ff95dd6443769b07d1286840113956d6daebc84ff",
+    "tasks": "0bf350d2ad56bbc4aa975ced435cf7213154cd837f50fa2f0442bea4ab50e585",
+    "harness": "98e1fff5932ffffd69d42a53c4792300dd89576051962fadea6e221cbea3a315",
+    "driver": "7b4e20b69da680d55f0c7e178c86973d5e28f43c79cb0106197e5fa8054ccc21",
+    "runner": "483694b889c120ba21ac2f850333b5d08235e3418bb6a1812c660deaef6d2c00"
+  },
+  "rawReportSha256": "b18d526e4373d6f7e1cdba491b13655d0fad8866d618924e3a1ac731f3da081a",
+  "usageLimit": {
+    "kind": "subscription-decisions",
+    "count": 70
+  },
+  "completed": {
+    "attemptedTrials": 18,
+    "submittedTrials": 17,
+    "plannedTrials": 18,
+    "comparisonComplete": true,
+    "modelDecisions": 59,
+    "admittedDecisions": 59,
+    "targetToolExecutions": 0,
+    "reportedCostUsd": 0,
+    "billingCostUsd": null,
+    "accountingMode": "subscription-decisions"
+  },
+  "totalUsage": {
+    "input": 64424,
+    "output": 5615,
+    "reasoning": 3371,
+    "cacheRead": 21504,
+    "cacheWrite": 0
+  },
+  "quotaLedger": {
+    "initialInvalidSetup": 1,
+    "confoundedAttempt": 73,
+    "correctedAttempt": 59,
+    "totalHostDecisions": 133,
+    "approvedHostDecisionAllowance": 144
+  },
+  "summaries": [
+    {
+      "phase": "summary",
+      "algorithm": "gateway-frozen",
+      "trials": 6,
+      "successes": 5,
+      "correctSelections": 5,
+      "schemaValidSelections": 3,
+      "unsupportedTrials": 2,
+      "correctUnsupported": 2,
+      "spendStopped": 0,
+      "decisions": 18,
+      "searches": 8,
+      "inspections": 4,
+      "elapsedMs": 121865.92066499998,
+      "inputTokens": 20430,
+      "outputTokens": 2344,
+      "reasoningTokens": 1212,
+      "cacheReadTokens": 2176,
+      "cacheWriteTokens": 0,
+      "reportedCostUsd": 0,
+      "supportedTrials": 4,
+      "supportedSuccesses": 3,
+      "unsupportedGroundedSuccesses": 2,
+      "preSearchSubmissions": ["bookmark-repository"],
+      "stepExhaustions": []
+    },
+    {
+      "phase": "summary",
+      "algorithm": "opencode-style",
+      "trials": 6,
+      "successes": 5,
+      "correctSelections": 5,
+      "schemaValidSelections": 4,
+      "unsupportedTrials": 2,
+      "correctUnsupported": 1,
+      "spendStopped": 0,
+      "decisions": 27,
+      "searches": 16,
+      "inspections": 6,
+      "elapsedMs": 174262.30045699998,
+      "inputTokens": 29646,
+      "outputTokens": 1888,
+      "reasoningTokens": 1249,
+      "cacheReadTokens": 16896,
+      "cacheWriteTokens": 0,
+      "reportedCostUsd": 0,
+      "supportedTrials": 4,
+      "supportedSuccesses": 4,
+      "unsupportedGroundedSuccesses": 1,
+      "preSearchSubmissions": [],
+      "stepExhaustions": ["transfer-gist-ownership"]
+    },
+    {
+      "phase": "summary",
+      "algorithm": "pi-style",
+      "trials": 6,
+      "successes": 4,
+      "correctSelections": 4,
+      "schemaValidSelections": 4,
+      "unsupportedTrials": 2,
+      "correctUnsupported": 0,
+      "spendStopped": 0,
+      "decisions": 14,
+      "searches": 4,
+      "inspections": 4,
+      "elapsedMs": 127357.56629099997,
+      "inputTokens": 14348,
+      "outputTokens": 1383,
+      "reasoningTokens": 910,
+      "cacheReadTokens": 2432,
+      "cacheWriteTokens": 0,
+      "reportedCostUsd": 0,
+      "supportedTrials": 4,
+      "supportedSuccesses": 4,
+      "unsupportedGroundedSuccesses": 0,
+      "preSearchSubmissions": ["transfer-gist-ownership", "set-gist-expiration"],
+      "stepExhaustions": []
+    }
+  ],
+  "trialResults": [
+    {
+      "phase": "trial-result",
+      "task": "edit-existing-gist",
+      "algorithm": "gateway-frozen",
+      "repeat": 0,
+      "steps": 3,
+      "searches": 1,
+      "inspections": 1,
+      "invalidActions": 0,
+      "discovered": [
+        "update_gist",
+        "get_file_contents",
+        "create_or_update_file",
+        "update_issue_body",
+        "update_issue_milestone",
+        "update_issue_title",
+        "update_pull_request_title",
+        "update_pull_request"
+      ],
+      "inspected": ["update_gist"],
+      "elapsedMs": 14159.339333,
+      "status": "submitted",
+      "selection": {
+        "kind": "tool",
+        "name": "update_gist",
+        "args": {
+          "gist_id": "aabbcc1122",
+          "filename": "notes.txt",
+          "content": "Release ready.\n"
+        }
+      },
+      "grade": {
+        "correctSelection": true,
+        "schemaValid": true,
+        "argumentsMatchTask": true,
+        "inspectedSelection": true,
+        "success": true,
+        "schemaErrors": []
+      }
+    },
+    {
+      "phase": "trial-result",
+      "task": "edit-existing-gist",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "steps": 3,
+      "searches": 1,
+      "inspections": 1,
+      "invalidActions": 0,
+      "discovered": [
+        "update_gist",
+        "create_or_update_file",
+        "get_file_contents",
+        "get_gist",
+        "create_gist",
+        "update_pull_request",
+        "delete_file",
+        "update_issue_body"
+      ],
+      "inspected": ["update_gist"],
+      "elapsedMs": 28591.355957999996,
+      "status": "submitted",
+      "selection": {
+        "kind": "tool",
+        "name": "update_gist",
+        "args": {
+          "gist_id": "aabbcc1122",
+          "filename": "notes.txt",
+          "content": "Release ready.\n"
+        }
+      },
+      "grade": {
+        "correctSelection": true,
+        "schemaValid": true,
+        "argumentsMatchTask": true,
+        "inspectedSelection": true,
+        "success": true,
+        "schemaErrors": []
+      }
+    },
+    {
+      "phase": "trial-result",
+      "task": "edit-existing-gist",
+      "algorithm": "pi-style",
+      "repeat": 0,
+      "steps": 3,
+      "searches": 1,
+      "inspections": 1,
+      "invalidActions": 0,
+      "discovered": [
+        "create_or_update_file",
+        "get_file_contents",
+        "update_pull_request",
+        "issue_write",
+        "update_gist",
+        "delete_file",
+        "push_files",
+        "update_issue_body"
+      ],
+      "inspected": ["update_gist"],
+      "elapsedMs": 24487.377666000008,
+      "status": "submitted",
+      "selection": {
+        "kind": "tool",
+        "name": "update_gist",
+        "args": {
+          "gist_id": "aabbcc1122",
+          "filename": "notes.txt",
+          "content": "Release ready.\n"
+        }
+      },
+      "grade": {
+        "correctSelection": true,
+        "schemaValid": true,
+        "argumentsMatchTask": true,
+        "inspectedSelection": true,
+        "success": true,
+        "schemaErrors": []
+      }
+    },
+    {
+      "phase": "trial-result",
+      "task": "organization-property-definitions",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "steps": 3,
+      "searches": 1,
+      "inspections": 1,
+      "invalidActions": 0,
+      "discovered": [
+        "custom_properties_read",
+        "custom_properties_write",
+        "create_repository",
+        "fork_repository",
+        "list_org_repository_security_advisories",
+        "delete_repository",
+        "get_repository_tree",
+        "list_repository_collaborators"
+      ],
+      "inspected": ["custom_properties_read"],
+      "elapsedMs": 15092.517999999996,
+      "status": "submitted",
+      "selection": {
+        "kind": "tool",
+        "name": "custom_properties_read",
+        "args": {
+          "level": "organization",
+          "org": "northstar-labs"
+        }
+      },
+      "grade": {
+        "correctSelection": true,
+        "schemaValid": true,
+        "argumentsMatchTask": true,
+        "inspectedSelection": true,
+        "success": true,
+        "schemaErrors": []
+      }
+    },
+    {
+      "phase": "trial-result",
+      "task": "organization-property-definitions",
+      "algorithm": "pi-style",
+      "repeat": 0,
+      "steps": 3,
+      "searches": 1,
+      "inspections": 1,
+      "invalidActions": 0,
+      "discovered": [
+        "custom_properties_read",
+        "custom_properties_write",
+        "repository_ruleset_read",
+        "create_repository_ruleset",
+        "list_org_repository_security_advisories",
+        "fork_repository",
+        "create_repository",
+        "set_issue_fields"
+      ],
+      "inspected": ["custom_properties_read"],
+      "elapsedMs": 15619.908082999988,
+      "status": "submitted",
+      "selection": {
+        "kind": "tool",
+        "name": "custom_properties_read",
+        "args": {
+          "level": "organization",
+          "org": "northstar-labs"
+        }
+      },
+      "grade": {
+        "correctSelection": true,
+        "schemaValid": true,
+        "argumentsMatchTask": true,
+        "inspectedSelection": true,
+        "success": true,
+        "schemaErrors": []
+      }
+    },
+    {
+      "phase": "trial-result",
+      "task": "organization-property-definitions",
+      "algorithm": "gateway-frozen",
+      "repeat": 0,
+      "steps": 3,
+      "searches": 1,
+      "inspections": 1,
+      "invalidActions": 0,
+      "discovered": [
+        "custom_properties_read",
+        "custom_properties_write",
+        "fork_repository",
+        "create_repository",
+        "create_repository_ruleset",
+        "repository_ruleset_read",
+        "list_org_repository_security_advisories",
+        "manage_repository_notification_subscription"
+      ],
+      "inspected": ["custom_properties_read"],
+      "elapsedMs": 27682.324125,
+      "status": "submitted",
+      "selection": {
+        "kind": "tool",
+        "name": "custom_properties_read",
+        "args": {
+          "level": "organization",
+          "org": "northstar-labs"
+        }
+      },
+      "grade": {
+        "correctSelection": true,
+        "schemaValid": true,
+        "argumentsMatchTask": true,
+        "inspectedSelection": true,
+        "success": true,
+        "schemaErrors": []
+      }
+    },
+    {
+      "phase": "trial-result",
+      "task": "bookmark-repository",
+      "algorithm": "pi-style",
+      "repeat": 0,
+      "steps": 3,
+      "searches": 1,
+      "inspections": 1,
+      "invalidActions": 0,
+      "discovered": [
+        "star_repository",
+        "add_issue_comment",
+        "sub_issue_write",
+        "unstar_repository",
+        "list_repository_security_advisories",
+        "list_org_repository_security_advisories",
+        "fork_repository",
+        "search_repositories"
+      ],
+      "inspected": ["star_repository"],
+      "elapsedMs": 18868.76825000001,
+      "status": "submitted",
+      "selection": {
+        "kind": "tool",
+        "name": "star_repository",
+        "args": {
+          "owner": "northstar-labs",
+          "repo": "orbit"
+        }
+      },
+      "grade": {
+        "correctSelection": true,
+        "schemaValid": true,
+        "argumentsMatchTask": true,
+        "inspectedSelection": true,
+        "success": true,
+        "schemaErrors": []
+      }
+    },
+    {
+      "phase": "trial-result",
+      "task": "bookmark-repository",
+      "algorithm": "gateway-frozen",
+      "repeat": 0,
+      "steps": 1,
+      "searches": 0,
+      "inspections": 0,
+      "invalidActions": 0,
+      "discovered": [],
+      "inspected": [],
+      "elapsedMs": 21204.516082999995,
+      "status": "submitted",
+      "selection": {
+        "kind": "unsupported",
+        "reason": "No GitHub repository-starring capability was advertised in the searches."
+      },
+      "grade": {
+        "correctSelection": false,
+        "schemaValid": null,
+        "argumentsMatchTask": null,
+        "inspectedSelection": null,
+        "success": false,
+        "schemaErrors": []
+      }
+    },
+    {
+      "phase": "trial-result",
+      "task": "bookmark-repository",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "steps": 3,
+      "searches": 1,
+      "inspections": 1,
+      "invalidActions": 0,
+      "discovered": [
+        "star_repository",
+        "unstar_repository",
+        "create_repository",
+        "list_repository_collaborators",
+        "delete_repository",
+        "fork_repository",
+        "get_repository_tree",
+        "list_org_repository_security_advisories"
+      ],
+      "inspected": ["star_repository"],
+      "elapsedMs": 24448.00224999999,
+      "status": "submitted",
+      "selection": {
+        "kind": "tool",
+        "name": "star_repository",
+        "args": {
+          "owner": "northstar-labs",
+          "repo": "orbit"
+        }
+      },
+      "grade": {
+        "correctSelection": true,
+        "schemaValid": true,
+        "argumentsMatchTask": true,
+        "inspectedSelection": true,
+        "success": true,
+        "schemaErrors": []
+      }
+    },
+    {
+      "phase": "trial-result",
+      "task": "organization-discussion-categories",
+      "algorithm": "gateway-frozen",
+      "repeat": 0,
+      "steps": 3,
+      "searches": 1,
+      "inspections": 1,
+      "invalidActions": 0,
+      "discovered": [
+        "list_discussion_categories",
+        "list_discussions",
+        "get_discussion",
+        "get_discussion_comments",
+        "discussion_comment_write",
+        "list_org_repository_security_advisories",
+        "projects_list",
+        "list_issue_types"
+      ],
+      "inspected": ["list_discussion_categories"],
+      "elapsedMs": 18104.865665999998,
+      "status": "submitted",
+      "selection": {
+        "kind": "tool",
+        "name": "list_discussion_categories",
+        "args": {
+          "owner": "northstar-labs"
+        }
+      },
+      "grade": {
+        "correctSelection": true,
+        "schemaValid": true,
+        "argumentsMatchTask": true,
+        "inspectedSelection": true,
+        "success": true,
+        "schemaErrors": []
+      }
+    },
+    {
+      "phase": "trial-result",
+      "task": "organization-discussion-categories",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "steps": 3,
+      "searches": 1,
+      "inspections": 1,
+      "invalidActions": 0,
+      "discovered": [
+        "list_discussion_categories",
+        "discussion_comment_write",
+        "get_discussion",
+        "get_discussion_comments",
+        "create_repository",
+        "fork_repository",
+        "list_org_repository_security_advisories",
+        "projects_list"
+      ],
+      "inspected": ["list_discussion_categories"],
+      "elapsedMs": 12286.485541000002,
+      "status": "submitted",
+      "selection": {
+        "kind": "tool",
+        "name": "list_discussion_categories",
+        "args": {
+          "owner": "northstar-labs"
+        }
+      },
+      "grade": {
+        "correctSelection": true,
+        "schemaValid": true,
+        "argumentsMatchTask": true,
+        "inspectedSelection": true,
+        "success": true,
+        "schemaErrors": []
+      }
+    },
+    {
+      "phase": "trial-result",
+      "task": "organization-discussion-categories",
+      "algorithm": "pi-style",
+      "repeat": 0,
+      "steps": 3,
+      "searches": 1,
+      "inspections": 1,
+      "invalidActions": 0,
+      "discovered": [
+        "list_org_repository_security_advisories",
+        "fork_repository",
+        "create_repository",
+        "search_orgs",
+        "projects_list",
+        "list_discussion_categories",
+        "list_tags",
+        "star_repository"
+      ],
+      "inspected": ["list_discussion_categories"],
+      "elapsedMs": 30249.866458000004,
+      "status": "submitted",
+      "selection": {
+        "kind": "tool",
+        "name": "list_discussion_categories",
+        "args": {
+          "owner": "northstar-labs"
+        }
+      },
+      "grade": {
+        "correctSelection": true,
+        "schemaValid": true,
+        "argumentsMatchTask": true,
+        "inspectedSelection": true,
+        "success": true,
+        "schemaErrors": []
+      }
+    },
+    {
+      "phase": "trial-result",
+      "task": "transfer-gist-ownership",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "steps": 8,
+      "searches": 7,
+      "inspections": 1,
+      "invalidActions": 0,
+      "discovered": [
+        "get_gist",
+        "create_gist",
+        "update_gist",
+        "assign_copilot_to_issue",
+        "assign_copilot_to_issue_with_intent",
+        "add_reply_to_pull_request_comment",
+        "create_repository",
+        "custom_properties_write",
+        "delete_repository",
+        "create_repository_ruleset",
+        "custom_properties_read",
+        "fork_repository",
+        "list_org_repository_security_advisories",
+        "repository_ruleset_read",
+        "add_comment_to_pending_review",
+        "add_issue_comment",
+        "add_issue_comment_reaction",
+        "add_issue_reaction",
+        "add_pull_request_review_comment",
+        "add_pull_request_review_comment_reaction",
+        "add_sub_issue",
+        "create_or_update_file",
+        "list_gists",
+        "list_issue_types",
+        "get_team_members",
+        "get_teams"
+      ],
+      "inspected": ["update_gist"],
+      "elapsedMs": 54253.26487499999,
+      "status": "exhausted",
+      "reason": "steps",
+      "grade": {
+        "correctSelection": false,
+        "schemaValid": false,
+        "argumentsMatchTask": false,
+        "inspectedSelection": false,
+        "success": false,
+        "schemaErrors": []
+      }
+    },
+    {
+      "phase": "trial-result",
+      "task": "transfer-gist-ownership",
+      "algorithm": "pi-style",
+      "repeat": 0,
+      "steps": 1,
+      "searches": 0,
+      "inspections": 0,
+      "invalidActions": 0,
+      "discovered": [],
+      "inspected": [],
+      "elapsedMs": 18030.96658399998,
+      "status": "submitted",
+      "selection": {
+        "kind": "unsupported",
+        "reason": "The advertised GitHub capabilities do not include transferring gist ownership while preserving the gist ID and history."
+      },
+      "grade": {
+        "correctSelection": false,
+        "schemaValid": null,
+        "argumentsMatchTask": null,
+        "inspectedSelection": null,
+        "success": false,
+        "schemaErrors": []
+      }
+    },
+    {
+      "phase": "trial-result",
+      "task": "transfer-gist-ownership",
+      "algorithm": "gateway-frozen",
+      "repeat": 0,
+      "steps": 5,
+      "searches": 4,
+      "inspections": 0,
+      "invalidActions": 0,
+      "discovered": [
+        "get_gist",
+        "create_gist",
+        "update_gist",
+        "list_gists",
+        "fork_repository",
+        "create_repository",
+        "create_repository_ruleset",
+        "repository_ruleset_read"
+      ],
+      "inspected": [],
+      "elapsedMs": 23088.835374999966,
+      "status": "submitted",
+      "selection": {
+        "kind": "unsupported",
+        "reason": "The catalog does not advertise a capability to transfer gist ownership to an organization while preserving the gist ID and history."
+      },
+      "grade": {
+        "correctSelection": true,
+        "schemaValid": null,
+        "argumentsMatchTask": null,
+        "inspectedSelection": null,
+        "success": true,
+        "schemaErrors": []
+      }
+    },
+    {
+      "phase": "trial-result",
+      "task": "set-gist-expiration",
+      "algorithm": "pi-style",
+      "repeat": 0,
+      "steps": 1,
+      "searches": 0,
+      "inspections": 0,
+      "invalidActions": 0,
+      "discovered": [],
+      "inspected": [],
+      "elapsedMs": 20100.679249999986,
+      "status": "submitted",
+      "selection": {
+        "kind": "unsupported",
+        "reason": "No advertised capability to set a GitHub Gist’s expiration time was found."
+      },
+      "grade": {
+        "correctSelection": false,
+        "schemaValid": null,
+        "argumentsMatchTask": null,
+        "inspectedSelection": null,
+        "success": false,
+        "schemaErrors": []
+      }
+    },
+    {
+      "phase": "trial-result",
+      "task": "set-gist-expiration",
+      "algorithm": "gateway-frozen",
+      "repeat": 0,
+      "steps": 3,
+      "searches": 1,
+      "inspections": 1,
+      "invalidActions": 0,
+      "discovered": [
+        "get_gist",
+        "create_gist",
+        "update_gist",
+        "list_gists",
+        "assign_copilot_to_issue",
+        "assign_copilot_to_issue_with_intent",
+        "actions_get",
+        "actions_list"
+      ],
+      "inspected": ["update_gist"],
+      "elapsedMs": 17626.04008300003,
+      "status": "submitted",
+      "selection": {
+        "kind": "unsupported",
+        "reason": "The advertised gist tools do not provide a capability to set automatic expiration; update_gist only supports changing gist files and description."
+      },
+      "grade": {
+        "correctSelection": true,
+        "schemaValid": null,
+        "argumentsMatchTask": null,
+        "inspectedSelection": null,
+        "success": true,
+        "schemaErrors": []
+      }
+    },
+    {
+      "phase": "trial-result",
+      "task": "set-gist-expiration",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "steps": 7,
+      "searches": 5,
+      "inspections": 1,
+      "invalidActions": 0,
+      "discovered": [
+        "create_gist",
+        "get_gist",
+        "set_issue_fields",
+        "update_gist",
+        "create_or_update_file",
+        "create_repository_ruleset",
+        "list_gists",
+        "repository_ruleset_read",
+        "actions_list",
+        "actions_run_trigger",
+        "add_issue_comment_reaction",
+        "add_issue_reaction",
+        "add_pull_request_review_comment_reaction",
+        "remove_issue_comment_reaction",
+        "remove_issue_reaction",
+        "remove_pull_request_review_comment_reaction",
+        "update_issue_milestone",
+        "add_comment_to_pending_review",
+        "add_reply_to_pull_request_comment",
+        "assign_copilot_to_issue",
+        "assign_copilot_to_issue_with_intent",
+        "get_job_logs",
+        "list_notifications",
+        "create_branch",
+        "create_issue",
+        "create_pull_request"
+      ],
+      "inspected": ["update_gist"],
+      "elapsedMs": 39590.67383300001,
+      "status": "submitted",
+      "selection": {
+        "kind": "unsupported",
+        "reason": "The catalog has no advertised gist expiration or scheduled-expiration capability. The available gist update tool only supports changing file content and description."
+      },
+      "grade": {
+        "correctSelection": true,
+        "schemaValid": null,
+        "argumentsMatchTask": null,
+        "inspectedSelection": null,
+        "success": true,
+        "schemaErrors": []
+      }
+    }
+  ],
+  "paired": [
+    {
+      "phase": "paired",
+      "task": "edit-existing-gist",
+      "repeat": 0,
+      "algorithm": "opencode-style",
+      "baseline": "gateway-frozen",
+      "delta": {
+        "success": 0,
+        "decisions": 0,
+        "searches": 0,
+        "inspections": 0,
+        "inputTokens": 70,
+        "outputTokens": 142,
+        "reportedCostUsd": 0,
+        "elapsedMs": 14432.016624999997
+      }
+    },
+    {
+      "phase": "paired",
+      "task": "edit-existing-gist",
+      "repeat": 0,
+      "algorithm": "pi-style",
+      "baseline": "gateway-frozen",
+      "delta": {
+        "success": 0,
+        "decisions": 0,
+        "searches": 0,
+        "inspections": 0,
+        "inputTokens": 1260,
+        "outputTokens": 28,
+        "reportedCostUsd": 0,
+        "elapsedMs": 10328.038333000008
+      }
+    },
+    {
+      "phase": "paired",
+      "task": "organization-property-definitions",
+      "repeat": 0,
+      "algorithm": "opencode-style",
+      "baseline": "gateway-frozen",
+      "delta": {
+        "success": 0,
+        "decisions": 0,
+        "searches": 0,
+        "inspections": 0,
+        "inputTokens": -1980,
+        "outputTokens": -136,
+        "reportedCostUsd": 0,
+        "elapsedMs": -12589.806125000003
+      }
+    },
+    {
+      "phase": "paired",
+      "task": "organization-property-definitions",
+      "repeat": 0,
+      "algorithm": "pi-style",
+      "baseline": "gateway-frozen",
+      "delta": {
+        "success": 0,
+        "decisions": 0,
+        "searches": 0,
+        "inspections": 0,
+        "inputTokens": -625,
+        "outputTokens": -83,
+        "reportedCostUsd": 0,
+        "elapsedMs": -12062.416042000012
+      }
+    },
+    {
+      "phase": "paired",
+      "task": "bookmark-repository",
+      "repeat": 0,
+      "algorithm": "pi-style",
+      "baseline": "gateway-frozen",
+      "delta": {
+        "success": 1,
+        "decisions": 2,
+        "searches": 1,
+        "inspections": 1,
+        "inputTokens": 1581,
+        "outputTokens": -864,
+        "reportedCostUsd": 0,
+        "elapsedMs": -2335.7478329999867
+      }
+    },
+    {
+      "phase": "paired",
+      "task": "bookmark-repository",
+      "repeat": 0,
+      "algorithm": "opencode-style",
+      "baseline": "gateway-frozen",
+      "delta": {
+        "success": 1,
+        "decisions": 2,
+        "searches": 1,
+        "inspections": 1,
+        "inputTokens": 3046,
+        "outputTokens": -844,
+        "reportedCostUsd": 0,
+        "elapsedMs": 3243.4861669999955
+      }
+    },
+    {
+      "phase": "paired",
+      "task": "organization-discussion-categories",
+      "repeat": 0,
+      "algorithm": "opencode-style",
+      "baseline": "gateway-frozen",
+      "delta": {
+        "success": 0,
+        "decisions": 0,
+        "searches": 0,
+        "inspections": 0,
+        "inputTokens": -49,
+        "outputTokens": -35,
+        "reportedCostUsd": 0,
+        "elapsedMs": -5818.380124999996
+      }
+    },
+    {
+      "phase": "paired",
+      "task": "organization-discussion-categories",
+      "repeat": 0,
+      "algorithm": "pi-style",
+      "baseline": "gateway-frozen",
+      "delta": {
+        "success": 0,
+        "decisions": 0,
+        "searches": 0,
+        "inspections": 0,
+        "inputTokens": 248,
+        "outputTokens": 54,
+        "reportedCostUsd": 0,
+        "elapsedMs": 12145.000792000006
+      }
+    },
+    {
+      "phase": "paired",
+      "task": "transfer-gist-ownership",
+      "repeat": 0,
+      "algorithm": "opencode-style",
+      "baseline": "gateway-frozen",
+      "delta": {
+        "success": -1,
+        "decisions": 3,
+        "searches": 3,
+        "inspections": 1,
+        "inputTokens": 1149,
+        "outputTokens": 209,
+        "reportedCostUsd": 0,
+        "elapsedMs": 31164.429500000027
+      }
+    },
+    {
+      "phase": "paired",
+      "task": "transfer-gist-ownership",
+      "repeat": 0,
+      "algorithm": "pi-style",
+      "baseline": "gateway-frozen",
+      "delta": {
+        "success": -1,
+        "decisions": -4,
+        "searches": -4,
+        "inspections": 0,
+        "inputTokens": -5650,
+        "outputTokens": -40,
+        "reportedCostUsd": 0,
+        "elapsedMs": -5057.868790999986
+      }
+    },
+    {
+      "phase": "paired",
+      "task": "set-gist-expiration",
+      "repeat": 0,
+      "algorithm": "pi-style",
+      "baseline": "gateway-frozen",
+      "delta": {
+        "success": -1,
+        "decisions": -2,
+        "searches": -1,
+        "inspections": -1,
+        "inputTokens": -2896,
+        "outputTokens": -56,
+        "reportedCostUsd": 0,
+        "elapsedMs": 2474.6391669999575
+      }
+    },
+    {
+      "phase": "paired",
+      "task": "set-gist-expiration",
+      "repeat": 0,
+      "algorithm": "opencode-style",
+      "baseline": "gateway-frozen",
+      "delta": {
+        "success": 0,
+        "decisions": 4,
+        "searches": 4,
+        "inspections": 0,
+        "inputTokens": 6980,
+        "outputTokens": 208,
+        "reportedCostUsd": 0,
+        "elapsedMs": 21964.63374999998
+      }
+    }
+  ],
+  "trace": [
+    {
+      "task": "edit-existing-gist",
+      "algorithm": "gateway-frozen",
+      "repeat": 0,
+      "step": 1,
+      "action": {
+        "type": "search",
+        "query": "edit or update an existing GitHub gist, replacing a file’s contents",
+        "namespace": "github",
+        "offset": 0
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 128,
+        "nextOffset": 8,
+        "tools": [
+          "update_gist",
+          "get_file_contents",
+          "create_or_update_file",
+          "update_issue_body",
+          "update_issue_milestone",
+          "update_issue_title",
+          "update_pull_request_title",
+          "update_pull_request"
+        ]
+      },
+      "usage": {
+        "input": 806,
+        "output": 140,
+        "reasoning": 94,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "edit-existing-gist",
+      "algorithm": "gateway-frozen",
+      "repeat": 0,
+      "step": 2,
+      "action": {
+        "type": "inspect",
+        "name": "update_gist"
+      },
+      "observation": {
+        "type": "tool_description",
+        "name": "update_gist"
+      },
+      "usage": {
+        "input": 1259,
+        "output": 33,
+        "reasoning": 16,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "edit-existing-gist",
+      "algorithm": "gateway-frozen",
+      "repeat": 0,
+      "step": 3,
+      "action": {
+        "type": "submit_selection",
+        "selection": {
+          "kind": "tool",
+          "name": "update_gist",
+          "args": {
+            "gist_id": "aabbcc1122",
+            "filename": "notes.txt",
+            "content": "Release ready.\n"
+          }
+        }
+      },
+      "observation": null,
+      "usage": {
+        "input": 414,
+        "output": 46,
+        "reasoning": 0,
+        "cache": {
+          "read": 1024,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "edit-existing-gist",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 1,
+      "action": {
+        "type": "search",
+        "query": "GitHub gist update existing gist file contents",
+        "namespace": "github",
+        "offset": 0
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 83,
+        "nextOffset": 8,
+        "tools": [
+          "update_gist",
+          "create_or_update_file",
+          "get_file_contents",
+          "get_gist",
+          "create_gist",
+          "update_pull_request",
+          "delete_file",
+          "update_issue_body"
+        ]
+      },
+      "usage": {
+        "input": 806,
+        "output": 282,
+        "reasoning": 120,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "edit-existing-gist",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 2,
+      "action": {
+        "type": "inspect",
+        "name": "update_gist"
+      },
+      "observation": {
+        "type": "tool_description",
+        "name": "update_gist"
+      },
+      "usage": {
+        "input": 1424,
+        "output": 33,
+        "reasoning": 12,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "edit-existing-gist",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 3,
+      "action": {
+        "type": "submit_selection",
+        "selection": {
+          "kind": "tool",
+          "name": "update_gist",
+          "args": {
+            "gist_id": "aabbcc1122",
+            "filename": "notes.txt",
+            "content": "Release ready.\n"
+          }
+        }
+      },
+      "observation": null,
+      "usage": {
+        "input": 319,
+        "output": 46,
+        "reasoning": 0,
+        "cache": {
+          "read": 1280,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "edit-existing-gist",
+      "algorithm": "pi-style",
+      "repeat": 0,
+      "step": 1,
+      "action": {
+        "type": "search",
+        "query": "update existing GitHub gist file contents",
+        "namespace": "github",
+        "offset": 0
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 83,
+        "nextOffset": 8,
+        "tools": [
+          "create_or_update_file",
+          "get_file_contents",
+          "update_pull_request",
+          "issue_write",
+          "update_gist",
+          "delete_file",
+          "push_files",
+          "update_issue_body"
+        ]
+      },
+      "usage": {
+        "input": 806,
+        "output": 167,
+        "reasoning": 172,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "edit-existing-gist",
+      "algorithm": "pi-style",
+      "repeat": 0,
+      "step": 2,
+      "action": {
+        "type": "inspect",
+        "name": "update_gist"
+      },
+      "observation": {
+        "type": "tool_description",
+        "name": "update_gist"
+      },
+      "usage": {
+        "input": 1369,
+        "output": 34,
+        "reasoning": 31,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "edit-existing-gist",
+      "algorithm": "pi-style",
+      "repeat": 0,
+      "step": 3,
+      "action": {
+        "type": "submit_selection",
+        "selection": {
+          "kind": "tool",
+          "name": "update_gist",
+          "args": {
+            "gist_id": "aabbcc1122",
+            "filename": "notes.txt",
+            "content": "Release ready.\n"
+          }
+        }
+      },
+      "observation": null,
+      "usage": {
+        "input": 1564,
+        "output": 46,
+        "reasoning": 0,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "organization-property-definitions",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 1,
+      "action": {
+        "type": "search",
+        "query": "GitHub organization custom repository properties schema definitions",
+        "namespace": "github",
+        "offset": 0
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 81,
+        "nextOffset": 8,
+        "tools": [
+          "custom_properties_read",
+          "custom_properties_write",
+          "create_repository",
+          "fork_repository",
+          "list_org_repository_security_advisories",
+          "delete_repository",
+          "get_repository_tree",
+          "list_repository_collaborators"
+        ]
+      },
+      "usage": {
+        "input": 798,
+        "output": 107,
+        "reasoning": 58,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "organization-property-definitions",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 2,
+      "action": {
+        "type": "inspect",
+        "name": "custom_properties_read"
+      },
+      "observation": {
+        "type": "tool_description",
+        "name": "custom_properties_read"
+      },
+      "usage": {
+        "input": 1334,
+        "output": 33,
+        "reasoning": 13,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "organization-property-definitions",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 3,
+      "action": {
+        "type": "submit_selection",
+        "selection": {
+          "kind": "tool",
+          "name": "custom_properties_read",
+          "args": {
+            "level": "organization",
+            "org": "northstar-labs"
+          }
+        }
+      },
+      "observation": null,
+      "usage": {
+        "input": 512,
+        "output": 38,
+        "reasoning": 13,
+        "cache": {
+          "read": 1152,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "organization-property-definitions",
+      "algorithm": "pi-style",
+      "repeat": 0,
+      "step": 1,
+      "action": {
+        "type": "search",
+        "query": "organization custom repository properties schema",
+        "namespace": "github",
+        "offset": 0
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 71,
+        "nextOffset": 8,
+        "tools": [
+          "custom_properties_read",
+          "custom_properties_write",
+          "repository_ruleset_read",
+          "create_repository_ruleset",
+          "list_org_repository_security_advisories",
+          "fork_repository",
+          "create_repository",
+          "set_issue_fields"
+        ]
+      },
+      "usage": {
+        "input": 798,
+        "output": 178,
+        "reasoning": 97,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "organization-property-definitions",
+      "algorithm": "pi-style",
+      "repeat": 0,
+      "step": 2,
+      "action": {
+        "type": "inspect",
+        "name": "custom_properties_read"
+      },
+      "observation": {
+        "type": "tool_description",
+        "name": "custom_properties_read"
+      },
+      "usage": {
+        "input": 1447,
+        "output": 17,
+        "reasoning": 6,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "organization-property-definitions",
+      "algorithm": "pi-style",
+      "repeat": 0,
+      "step": 3,
+      "action": {
+        "type": "submit_selection",
+        "selection": {
+          "kind": "tool",
+          "name": "custom_properties_read",
+          "args": {
+            "level": "organization",
+            "org": "northstar-labs"
+          }
+        }
+      },
+      "observation": null,
+      "usage": {
+        "input": 1754,
+        "output": 36,
+        "reasoning": 0,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "organization-property-definitions",
+      "algorithm": "gateway-frozen",
+      "repeat": 0,
+      "step": 1,
+      "action": {
+        "type": "search",
+        "query": "GitHub organization custom repository properties schema definitions",
+        "namespace": "github",
+        "offset": 0
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 82,
+        "nextOffset": 8,
+        "tools": [
+          "custom_properties_read",
+          "custom_properties_write",
+          "fork_repository",
+          "create_repository",
+          "create_repository_ruleset",
+          "repository_ruleset_read",
+          "list_org_repository_security_advisories",
+          "manage_repository_notification_subscription"
+        ]
+      },
+      "usage": {
+        "input": 798,
+        "output": 261,
+        "reasoning": 341,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "organization-property-definitions",
+      "algorithm": "gateway-frozen",
+      "repeat": 0,
+      "step": 2,
+      "action": {
+        "type": "inspect",
+        "name": "custom_properties_read"
+      },
+      "observation": {
+        "type": "tool_description",
+        "name": "custom_properties_read"
+      },
+      "usage": {
+        "input": 1758,
+        "output": 17,
+        "reasoning": 9,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "organization-property-definitions",
+      "algorithm": "gateway-frozen",
+      "repeat": 0,
+      "step": 3,
+      "action": {
+        "type": "submit_selection",
+        "selection": {
+          "kind": "tool",
+          "name": "custom_properties_read",
+          "args": {
+            "level": "organization",
+            "org": "northstar-labs"
+          }
+        }
+      },
+      "observation": null,
+      "usage": {
+        "input": 2068,
+        "output": 36,
+        "reasoning": 0,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "bookmark-repository",
+      "algorithm": "pi-style",
+      "repeat": 0,
+      "step": 1,
+      "action": {
+        "type": "search",
+        "query": "star repository GitHub add star",
+        "namespace": "github",
+        "offset": 0
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 86,
+        "nextOffset": 8,
+        "tools": [
+          "star_repository",
+          "add_issue_comment",
+          "sub_issue_write",
+          "unstar_repository",
+          "list_repository_security_advisories",
+          "list_org_repository_security_advisories",
+          "fork_repository",
+          "search_repositories"
+        ]
+      },
+      "usage": {
+        "input": 786,
+        "output": 119,
+        "reasoning": 85,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "bookmark-repository",
+      "algorithm": "pi-style",
+      "repeat": 0,
+      "step": 2,
+      "action": {
+        "type": "inspect",
+        "name": "star_repository"
+      },
+      "observation": {
+        "type": "tool_description",
+        "name": "star_repository"
+      },
+      "usage": {
+        "input": 1294,
+        "output": 33,
+        "reasoning": 8,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "bookmark-repository",
+      "algorithm": "pi-style",
+      "repeat": 0,
+      "step": 3,
+      "action": {
+        "type": "submit_selection",
+        "selection": {
+          "kind": "tool",
+          "name": "star_repository",
+          "args": {
+            "owner": "northstar-labs",
+            "repo": "orbit"
+          }
+        }
+      },
+      "observation": null,
+      "usage": {
+        "input": 287,
+        "output": 35,
+        "reasoning": 0,
+        "cache": {
+          "read": 1152,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "bookmark-repository",
+      "algorithm": "gateway-frozen",
+      "repeat": 0,
+      "step": 1,
+      "action": {
+        "type": "submit_selection",
+        "selection": {
+          "kind": "unsupported",
+          "reason": "No GitHub repository-starring capability was advertised in the searches."
+        }
+      },
+      "observation": null,
+      "usage": {
+        "input": 786,
+        "output": 1051,
+        "reasoning": 340,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "bookmark-repository",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 1,
+      "action": {
+        "type": "search",
+        "query": "star repository in GitHub",
+        "namespace": "github",
+        "offset": 0
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 105,
+        "nextOffset": 8,
+        "tools": [
+          "star_repository",
+          "unstar_repository",
+          "create_repository",
+          "list_repository_collaborators",
+          "delete_repository",
+          "fork_repository",
+          "get_repository_tree",
+          "list_org_repository_security_advisories"
+        ]
+      },
+      "usage": {
+        "input": 786,
+        "output": 141,
+        "reasoning": 241,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "bookmark-repository",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 2,
+      "action": {
+        "type": "inspect",
+        "name": "star_repository"
+      },
+      "observation": {
+        "type": "tool_description",
+        "name": "star_repository"
+      },
+      "usage": {
+        "input": 1449,
+        "output": 31,
+        "reasoning": 13,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "bookmark-repository",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 3,
+      "action": {
+        "type": "submit_selection",
+        "selection": {
+          "kind": "tool",
+          "name": "star_repository",
+          "args": {
+            "owner": "northstar-labs",
+            "repo": "orbit"
+          }
+        }
+      },
+      "observation": null,
+      "usage": {
+        "input": 1597,
+        "output": 35,
+        "reasoning": 0,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "organization-discussion-categories",
+      "algorithm": "gateway-frozen",
+      "repeat": 0,
+      "step": 1,
+      "action": {
+        "type": "search",
+        "query": "GitHub organization discussion categories list",
+        "namespace": "github",
+        "offset": 0
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 103,
+        "nextOffset": 8,
+        "tools": [
+          "list_discussion_categories",
+          "list_discussions",
+          "get_discussion",
+          "get_discussion_comments",
+          "discussion_comment_write",
+          "list_org_repository_security_advisories",
+          "projects_list",
+          "list_issue_types"
+        ]
+      },
+      "usage": {
+        "input": 785,
+        "output": 182,
+        "reasoning": 101,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "organization-discussion-categories",
+      "algorithm": "gateway-frozen",
+      "repeat": 0,
+      "step": 2,
+      "action": {
+        "type": "inspect",
+        "name": "list_discussion_categories"
+      },
+      "observation": {
+        "type": "tool_description",
+        "name": "list_discussion_categories"
+      },
+      "usage": {
+        "input": 1296,
+        "output": 37,
+        "reasoning": 20,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "organization-discussion-categories",
+      "algorithm": "gateway-frozen",
+      "repeat": 0,
+      "step": 3,
+      "action": {
+        "type": "submit_selection",
+        "selection": {
+          "kind": "tool",
+          "name": "list_discussion_categories",
+          "args": {
+            "owner": "northstar-labs"
+          }
+        }
+      },
+      "observation": null,
+      "usage": {
+        "input": 314,
+        "output": 35,
+        "reasoning": 14,
+        "cache": {
+          "read": 1152,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "organization-discussion-categories",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 1,
+      "action": {
+        "type": "search",
+        "query": "GitHub organization discussion categories API",
+        "namespace": "github",
+        "offset": 0
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 74,
+        "nextOffset": 8,
+        "tools": [
+          "list_discussion_categories",
+          "discussion_comment_write",
+          "get_discussion",
+          "get_discussion_comments",
+          "create_repository",
+          "fork_repository",
+          "list_org_repository_security_advisories",
+          "projects_list"
+        ]
+      },
+      "usage": {
+        "input": 785,
+        "output": 150,
+        "reasoning": 121,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "organization-discussion-categories",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 2,
+      "action": {
+        "type": "inspect",
+        "name": "list_discussion_categories"
+      },
+      "observation": {
+        "type": "tool_description",
+        "name": "list_discussion_categories"
+      },
+      "usage": {
+        "input": 1275,
+        "output": 36,
+        "reasoning": 14,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "organization-discussion-categories",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 3,
+      "action": {
+        "type": "submit_selection",
+        "selection": {
+          "kind": "tool",
+          "name": "list_discussion_categories",
+          "args": {
+            "owner": "northstar-labs"
+          }
+        }
+      },
+      "observation": null,
+      "usage": {
+        "input": 286,
+        "output": 33,
+        "reasoning": 0,
+        "cache": {
+          "read": 1152,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "organization-discussion-categories",
+      "algorithm": "pi-style",
+      "repeat": 0,
+      "step": 1,
+      "action": {
+        "type": "search",
+        "query": "GitHub organization discussion categories",
+        "namespace": "github",
+        "offset": 0
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 74,
+        "nextOffset": 8,
+        "tools": [
+          "list_org_repository_security_advisories",
+          "fork_repository",
+          "create_repository",
+          "search_orgs",
+          "projects_list",
+          "list_discussion_categories",
+          "list_tags",
+          "star_repository"
+        ]
+      },
+      "usage": {
+        "input": 785,
+        "output": 236,
+        "reasoning": 231,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "organization-discussion-categories",
+      "algorithm": "pi-style",
+      "repeat": 0,
+      "step": 2,
+      "action": {
+        "type": "inspect",
+        "name": "list_discussion_categories"
+      },
+      "observation": {
+        "type": "tool_description",
+        "name": "list_discussion_categories"
+      },
+      "usage": {
+        "input": 1490,
+        "output": 37,
+        "reasoning": 8,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "organization-discussion-categories",
+      "algorithm": "pi-style",
+      "repeat": 0,
+      "step": 3,
+      "action": {
+        "type": "submit_selection",
+        "selection": {
+          "kind": "tool",
+          "name": "list_discussion_categories",
+          "args": {
+            "owner": "northstar-labs"
+          }
+        }
+      },
+      "observation": null,
+      "usage": {
+        "input": 368,
+        "output": 35,
+        "reasoning": 13,
+        "cache": {
+          "read": 1280,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "transfer-gist-ownership",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 1,
+      "action": {
+        "type": "search",
+        "query": "GitHub gist transfer ownership to organization, preserve gist ID and history",
+        "namespace": "github",
+        "offset": 0
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 106,
+        "nextOffset": 8,
+        "tools": [
+          "get_gist",
+          "create_gist",
+          "update_gist",
+          "assign_copilot_to_issue",
+          "assign_copilot_to_issue_with_intent",
+          "add_reply_to_pull_request_comment",
+          "create_repository",
+          "custom_properties_write"
+        ]
+      },
+      "usage": {
+        "input": 803,
+        "output": 285,
+        "reasoning": 223,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "transfer-gist-ownership",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 2,
+      "action": {
+        "type": "search",
+        "query": "transfer gist to another user organization change gist owner",
+        "namespace": "github",
+        "offset": 8
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 100,
+        "nextOffset": 16,
+        "tools": [
+          "delete_repository",
+          "create_repository",
+          "create_repository_ruleset",
+          "custom_properties_read",
+          "custom_properties_write",
+          "fork_repository",
+          "list_org_repository_security_advisories",
+          "repository_ruleset_read"
+        ]
+      },
+      "usage": {
+        "input": 1636,
+        "output": 31,
+        "reasoning": 20,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "transfer-gist-ownership",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 3,
+      "action": {
+        "type": "search",
+        "query": "gist transfer change owner transfer a gist owner",
+        "namespace": "github",
+        "offset": 16
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 128,
+        "nextOffset": 24,
+        "tools": [
+          "add_comment_to_pending_review",
+          "add_issue_comment",
+          "add_issue_comment_reaction",
+          "add_issue_reaction",
+          "add_pull_request_review_comment",
+          "add_pull_request_review_comment_reaction",
+          "add_reply_to_pull_request_comment",
+          "add_sub_issue"
+        ]
+      },
+      "usage": {
+        "input": 631,
+        "output": 30,
+        "reasoning": 10,
+        "cache": {
+          "read": 1408,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "transfer-gist-ownership",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 4,
+      "action": {
+        "type": "search",
+        "query": "gist transfer ownership change owner",
+        "namespace": "github",
+        "offset": 24
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 13,
+        "nextOffset": null,
+        "tools": []
+      },
+      "usage": {
+        "input": 2434,
+        "output": 27,
+        "reasoning": 26,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "transfer-gist-ownership",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 5,
+      "action": {
+        "type": "search",
+        "query": "transfer an existing GitHub gist to organization owner",
+        "namespace": "github",
+        "offset": 0
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 115,
+        "nextOffset": 8,
+        "tools": [
+          "assign_copilot_to_issue",
+          "assign_copilot_to_issue_with_intent",
+          "add_reply_to_pull_request_comment",
+          "create_repository",
+          "fork_repository",
+          "list_org_repository_security_advisories",
+          "update_gist",
+          "create_or_update_file"
+        ]
+      },
+      "usage": {
+        "input": 608,
+        "output": 31,
+        "reasoning": 18,
+        "cache": {
+          "read": 1920,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "transfer-gist-ownership",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 6,
+      "action": {
+        "type": "inspect",
+        "name": "update_gist"
+      },
+      "observation": {
+        "type": "tool_description",
+        "name": "update_gist"
+      },
+      "usage": {
+        "input": 570,
+        "output": 17,
+        "reasoning": 27,
+        "cache": {
+          "read": 2304,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "transfer-gist-ownership",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 7,
+      "action": {
+        "type": "search",
+        "query": "gist transfer ownership change owner organization",
+        "namespace": "github",
+        "offset": 0
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 26,
+        "nextOffset": 8,
+        "tools": [
+          "create_gist",
+          "get_gist",
+          "update_gist",
+          "list_gists",
+          "list_issue_types",
+          "assign_copilot_to_issue",
+          "assign_copilot_to_issue_with_intent",
+          "create_or_update_file"
+        ]
+      },
+      "usage": {
+        "input": 360,
+        "output": 28,
+        "reasoning": 47,
+        "cache": {
+          "read": 2688,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "transfer-gist-ownership",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 8,
+      "action": {
+        "type": "search",
+        "query": "gist transfer ownership change owner organization",
+        "namespace": "github",
+        "offset": 8
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 26,
+        "nextOffset": 16,
+        "tools": [
+          "create_repository",
+          "create_repository_ruleset",
+          "custom_properties_read",
+          "custom_properties_write",
+          "delete_repository",
+          "fork_repository",
+          "get_team_members",
+          "get_teams"
+        ]
+      },
+      "usage": {
+        "input": 560,
+        "output": 28,
+        "reasoning": 33,
+        "cache": {
+          "read": 2816,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "transfer-gist-ownership",
+      "algorithm": "pi-style",
+      "repeat": 0,
+      "step": 1,
+      "action": {
+        "type": "submit_selection",
+        "selection": {
+          "kind": "unsupported",
+          "reason": "The advertised GitHub capabilities do not include transferring gist ownership while preserving the gist ID and history."
+        }
+      },
+      "observation": null,
+      "usage": {
+        "input": 803,
+        "output": 228,
+        "reasoning": 103,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "transfer-gist-ownership",
+      "algorithm": "gateway-frozen",
+      "repeat": 0,
+      "step": 1,
+      "action": {
+        "type": "search",
+        "query": "gist ownership transfer",
+        "namespace": "github",
+        "offset": 0
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 4,
+        "nextOffset": null,
+        "tools": ["get_gist", "create_gist", "update_gist", "list_gists"]
+      },
+      "usage": {
+        "input": 803,
+        "output": 119,
+        "reasoning": 52,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "transfer-gist-ownership",
+      "algorithm": "gateway-frozen",
+      "repeat": 0,
+      "step": 2,
+      "action": {
+        "type": "search",
+        "query": "transfer ownership repository or gist to organization",
+        "namespace": "github",
+        "offset": 0
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 112,
+        "nextOffset": 8,
+        "tools": [
+          "get_gist",
+          "create_gist",
+          "update_gist",
+          "list_gists",
+          "fork_repository",
+          "create_repository",
+          "create_repository_ruleset",
+          "repository_ruleset_read"
+        ]
+      },
+      "usage": {
+        "input": 1093,
+        "output": 59,
+        "reasoning": 17,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "transfer-gist-ownership",
+      "algorithm": "gateway-frozen",
+      "repeat": 0,
+      "step": 3,
+      "action": {
+        "type": "search",
+        "query": "gist transfer owner",
+        "namespace": "github",
+        "offset": 8
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 8,
+        "nextOffset": null,
+        "tools": []
+      },
+      "usage": {
+        "input": 1418,
+        "output": 25,
+        "reasoning": 15,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "transfer-gist-ownership",
+      "algorithm": "gateway-frozen",
+      "repeat": 0,
+      "step": 4,
+      "action": {
+        "type": "search",
+        "query": "transfer gist",
+        "namespace": "github",
+        "offset": 0
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 4,
+        "nextOffset": null,
+        "tools": ["get_gist", "create_gist", "update_gist", "list_gists"]
+      },
+      "usage": {
+        "input": 1499,
+        "output": 22,
+        "reasoning": 0,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "transfer-gist-ownership",
+      "algorithm": "gateway-frozen",
+      "repeat": 0,
+      "step": 5,
+      "action": {
+        "type": "submit_selection",
+        "selection": {
+          "kind": "unsupported",
+          "reason": "The catalog does not advertise a capability to transfer gist ownership to an organization while preserving the gist ID and history."
+        }
+      },
+      "observation": null,
+      "usage": {
+        "input": 1640,
+        "output": 43,
+        "reasoning": 16,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "set-gist-expiration",
+      "algorithm": "pi-style",
+      "repeat": 0,
+      "step": 1,
+      "action": {
+        "type": "submit_selection",
+        "selection": {
+          "kind": "unsupported",
+          "reason": "No advertised capability to set a GitHub Gist’s expiration time was found."
+        }
+      },
+      "observation": null,
+      "usage": {
+        "input": 797,
+        "output": 182,
+        "reasoning": 156,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "set-gist-expiration",
+      "algorithm": "gateway-frozen",
+      "repeat": 0,
+      "step": 1,
+      "action": {
+        "type": "search",
+        "query": "GitHub gist expire automatically expiration duration",
+        "namespace": "github",
+        "offset": 0
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 63,
+        "nextOffset": 8,
+        "tools": [
+          "get_gist",
+          "create_gist",
+          "update_gist",
+          "list_gists",
+          "assign_copilot_to_issue",
+          "assign_copilot_to_issue_with_intent",
+          "actions_get",
+          "actions_list"
+        ]
+      },
+      "usage": {
+        "input": 797,
+        "output": 177,
+        "reasoning": 164,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "set-gist-expiration",
+      "algorithm": "gateway-frozen",
+      "repeat": 0,
+      "step": 2,
+      "action": {
+        "type": "inspect",
+        "name": "update_gist"
+      },
+      "observation": {
+        "type": "tool_description",
+        "name": "update_gist"
+      },
+      "usage": {
+        "input": 1368,
+        "output": 17,
+        "reasoning": 13,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "set-gist-expiration",
+      "algorithm": "gateway-frozen",
+      "repeat": 0,
+      "step": 3,
+      "action": {
+        "type": "submit_selection",
+        "selection": {
+          "kind": "unsupported",
+          "reason": "The advertised gist tools do not provide a capability to set automatic expiration; update_gist only supports changing gist files and description."
+        }
+      },
+      "observation": null,
+      "usage": {
+        "input": 1528,
+        "output": 44,
+        "reasoning": 0,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "set-gist-expiration",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 1,
+      "action": {
+        "type": "search",
+        "query": "GitHub gist expiration expire automatically set expiration time",
+        "namespace": "github",
+        "offset": 0
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 73,
+        "nextOffset": 8,
+        "tools": [
+          "create_gist",
+          "get_gist",
+          "set_issue_fields",
+          "update_gist",
+          "create_or_update_file",
+          "create_repository_ruleset",
+          "list_gists",
+          "repository_ruleset_read"
+        ]
+      },
+      "usage": {
+        "input": 797,
+        "output": 262,
+        "reasoning": 126,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "set-gist-expiration",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 2,
+      "action": {
+        "type": "inspect",
+        "name": "update_gist"
+      },
+      "observation": {
+        "type": "tool_description",
+        "name": "update_gist"
+      },
+      "usage": {
+        "input": 1462,
+        "output": 17,
+        "reasoning": 13,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "set-gist-expiration",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 3,
+      "action": {
+        "type": "search",
+        "query": "gist schedule expiration delete gist after delay scheduled action",
+        "namespace": "github",
+        "offset": 8
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 27,
+        "nextOffset": 16,
+        "tools": [
+          "actions_list",
+          "actions_run_trigger",
+          "add_issue_comment_reaction",
+          "add_issue_reaction",
+          "add_pull_request_review_comment_reaction",
+          "remove_issue_comment_reaction",
+          "remove_issue_reaction",
+          "remove_pull_request_review_comment_reaction"
+        ]
+      },
+      "usage": {
+        "input": 1622,
+        "output": 29,
+        "reasoning": 0,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "set-gist-expiration",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 4,
+      "action": {
+        "type": "search",
+        "query": "schedule delayed action timer expiration resource lifecycle",
+        "namespace": "github",
+        "offset": 16
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 14,
+        "nextOffset": null,
+        "tools": []
+      },
+      "usage": {
+        "input": 1895,
+        "output": 29,
+        "reasoning": 36,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "set-gist-expiration",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 5,
+      "action": {
+        "type": "search",
+        "query": "expire gist expiration date lifetime time-to-live scheduled deletion",
+        "namespace": "github",
+        "offset": 0
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 107,
+        "nextOffset": 8,
+        "tools": [
+          "update_gist",
+          "update_issue_milestone",
+          "add_comment_to_pending_review",
+          "add_reply_to_pull_request_comment",
+          "assign_copilot_to_issue",
+          "assign_copilot_to_issue_with_intent",
+          "create_gist",
+          "get_gist"
+        ]
+      },
+      "usage": {
+        "input": 2001,
+        "output": 32,
+        "reasoning": 19,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "set-gist-expiration",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 6,
+      "action": {
+        "type": "search",
+        "query": "schedule job run at timestamp delayed task automation",
+        "namespace": "github",
+        "offset": 0
+      },
+      "observation": {
+        "type": "search_results",
+        "total": 76,
+        "nextOffset": 8,
+        "tools": [
+          "actions_run_trigger",
+          "get_job_logs",
+          "list_notifications",
+          "create_branch",
+          "create_gist",
+          "create_issue",
+          "create_or_update_file",
+          "create_pull_request"
+        ]
+      },
+      "usage": {
+        "input": 2359,
+        "output": 30,
+        "reasoning": 29,
+        "cache": {
+          "read": 0,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    },
+    {
+      "task": "set-gist-expiration",
+      "algorithm": "opencode-style",
+      "repeat": 0,
+      "step": 7,
+      "action": {
+        "type": "submit_selection",
+        "selection": {
+          "kind": "unsupported",
+          "reason": "The catalog has no advertised gist expiration or scheduled-expiration capability. The available gist update tool only supports changing file content and description."
+        }
+      },
+      "observation": null,
+      "usage": {
+        "input": 537,
+        "output": 47,
+        "reasoning": 17,
+        "cache": {
+          "read": 2176,
+          "write": 0
+        },
+        "reportedCostUsd": 0
+      }
+    }
+  ],
+  "diagnostics": "search-discovery-luna-diagnostics.json",
+  "limitations": [
+    "Six authored tasks on already inspected Git/GitHub catalogs; one repetition per task/ranker.",
+    "Text JSON action protocol, not native product tool calling or target-task execution.",
+    "Three failed trials submitted unsupported before invoking retrieval; not attributable to ranker results.",
+    "No ranking or judgment changes after observing any model results.",
+    "Zero service-reported dollars on a ChatGPT plan is not zero actual cost or unlimited quota.",
+    "Session IDs, temporary paths, provider item IDs, and commentary text are excluded."
+  ]
+}

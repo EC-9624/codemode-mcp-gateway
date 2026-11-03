@@ -5,7 +5,7 @@ import {
   type SandboxTool,
   type ToolContext,
   type ToolSchema,
-} from "./tools.ts";
+} from "@codemode-mcp-gateway/codemode";
 import { createToolSearch } from "./search.ts";
 
 export type ToolDefinition = {

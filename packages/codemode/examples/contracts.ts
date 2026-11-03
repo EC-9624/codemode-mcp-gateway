@@ -1,12 +1,6 @@
 import { z } from "zod";
 // Advanced contract examples; basic.ts is the minimal execution example.
-import {
-  CodeExecutor,
-  createDiscoveryTools,
-  defineTool,
-  ToolCatalog,
-  ToolResult,
-} from "@codemode-mcp-gateway/codemode";
+import { CodeExecutor, defineTool, ToolResult } from "@codemode-mcp-gateway/codemode";
 
 const basic = new CodeExecutor({
   tools: {
@@ -30,16 +24,21 @@ const basic = new CodeExecutor({
 });
 
 console.log(await basic.execute("return 1 + 2;"));
+
 console.log(await basic.execute('throw new Error("An example failure");'));
+
 console.log(await basic.execute("return await tools.add({ a: 1, b: 2 });"));
 
 console.log(await new CodeExecutor({ timeoutMs: 100 }).execute("while (true) {}"));
+
 console.log(
   await new CodeExecutor({ timeoutMs: 1000, totalTimeoutMs: 100 }).execute("while (true) {}"),
 );
 
 console.log(await new CodeExecutor({ maxSourceBytes: 5 }).execute("return 42;"));
+
 console.log(await new CodeExecutor({ maxOutputBytes: 5 }).execute('return "too much";'));
+
 console.log(
   await new CodeExecutor({ memoryLimitBytes: 8 * 1024 * 1024 }).execute(
     "return new ArrayBuffer(1024).byteLength;",
@@ -80,42 +79,23 @@ const cancelled = invoicing.execute("await tools.createInvoice(); return await t
 });
 
 await started.promise;
+
 controller.abort();
+
 console.log(await cancelled);
 
-const catalog = ToolCatalog.create({
-  answer: {
-    description: "Return the answer to the example question",
-    execute: () => ToolResult.success(42),
-  },
-  echo: defineTool({
-    description: "Return a non-empty string",
-    inputSchema: z
-      .string()
-      .min(1)
-      .transform((value) => value.toUpperCase()),
-    execute: (args) => ToolResult.success(args),
-  }),
+const echo = defineTool({
+  description: "Return a non-empty string",
+  inputSchema: z
+    .string()
+    .min(1)
+    .transform((value) => value.toUpperCase()),
+  execute: (args) => ToolResult.success(args),
 });
-
-const discovery = createDiscoveryTools(catalog);
 
 const sandbox = new CodeExecutor({
-  tools: {
-    ...catalog.tools,
-    searchTools: discovery.searchTools,
-    describeTool: discovery.describeTool,
-  },
+  tools: { echo: echo.execute },
 });
-
-console.log(
-  await sandbox.execute(
-    `
-  const matches = await tools.searchTools({ query: "answer" });
-  return await tools[matches.tools[0].name]();
-`,
-  ),
-);
 
 console.log(
   await sandbox.execute(

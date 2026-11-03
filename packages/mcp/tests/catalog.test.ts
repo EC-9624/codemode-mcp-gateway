@@ -9,6 +9,58 @@ import { connectMcp, requireTool, toolServer } from "./support/mcp.ts";
 import { rejectionOf } from "./support/rejection.ts";
 
 describe("createMcpCatalog discovery", () => {
+  test("builds BM25 from runtime listings and refreshes schema vocabulary without invoking targets", async () => {
+    const server = toolServer();
+    let field = "trajectory";
+    let invocations = 0;
+    server.server.setRequestHandler("tools/list", ({ params }) =>
+      params?.cursor === undefined
+        ? {
+            tools: [
+              {
+                name: "adapter_27",
+                description: "Inspect measurements",
+                inputSchema: {
+                  type: "object",
+                  properties: { [field]: { type: "string", description: "Orbital observations" } },
+                },
+              },
+            ],
+            nextCursor: "rest",
+          }
+        : {
+            tools: [
+              {
+                name: "adapter_81",
+                description: "Inspect measurements",
+                inputSchema: {
+                  type: "object",
+                  properties: { material: { type: "string", enum: ["ceramic", "alloy"] } },
+                },
+              },
+            ],
+          },
+    );
+    server.server.setRequestHandler("tools/call", () => {
+      invocations++;
+
+      return { content: [] };
+    });
+    await using connection = await connectMcp(server);
+
+    const first = await createMcpCatalog(connection.client);
+    field = "azimuth";
+    const refreshed = await createMcpCatalog(connection.client);
+
+    expect(first.search("trajectory").map((tool) => tool.name)).toEqual(["adapter_27"]);
+    expect(first.search("azimuth")).toEqual([]);
+    expect(refreshed.search("trajectory")).toEqual([]);
+    expect(refreshed.search("azimuth").map((tool) => tool.name)).toEqual(["adapter_27"]);
+    expect(refreshed.search("alloy").map((tool) => tool.name)).toEqual(["adapter_81"]);
+    expect(refreshed.search("observations")[0]?.name).toBe("adapter_27");
+    expect(invocations).toBe(0);
+  });
+
   test("response observers receive only the known MCP error flag and the caller's context", async () => {
     const server = toolServer();
     server.server.setRequestHandler("tools/list", () => ({
@@ -256,6 +308,7 @@ describe("createMcpCatalog discovery", () => {
     let listings = 0;
     server.server.setRequestHandler("tools/list", async (_request, { mcpReq }) => {
       listings++;
+
       if (listings === 1) return { tools: [], nextCursor: "second" };
 
       using cleanup = new DisposableStack();
@@ -306,6 +359,7 @@ describe("createMcpCatalog discovery", () => {
     await stopped.promise;
 
     expect(rejected.reason).toBeInstanceOf(Error);
+
     if (!(rejected.reason instanceof Error)) throw new Error("Expected discovery error");
 
     expect(rejected.reason.message).toContain("MCP tool discovery exceeded the 100 ms limit.");

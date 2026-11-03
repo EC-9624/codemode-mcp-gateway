@@ -1,10 +1,5 @@
-import {
-  createDiscoveryTools,
-  ToolResult,
-  type SandboxTool,
-  type ToolCatalog,
-  type ToolDefinition,
-} from "@codemode-mcp-gateway/codemode";
+import { ToolResult, type SandboxTool, type ToolDefinition } from "@codemode-mcp-gateway/codemode";
+import { createDiscoveryTools, type ToolCatalog } from "@codemode-mcp-gateway/mcp";
 import { type ServerStatus } from "./server-status.ts";
 
 /** Bind discovery to a fixed catalog/status revision; connection lifetimes stay with the gateway. */
@@ -20,6 +15,7 @@ export function discoveryBindings(
     searchTools: (args) => {
       let selected = discovery;
       let servers = statuses;
+
       if (
         typeof args === "object" &&
         args !== null &&
@@ -31,6 +27,7 @@ export function discoveryBindings(
 
         const name = args.server;
         servers = statuses.filter((status) => status.name === name);
+
         if (servers.length === 0) return ToolResult.failure("Unknown server in this gateway.");
 
         // Filtering ranked matches before pagination preserves server-local offsets.
@@ -42,6 +39,7 @@ export function discoveryBindings(
       }
 
       const result = selected.searchTools(args);
+
       if (!result.ok) return result;
 
       return ToolResult.success({ ...result.value, servers });
@@ -56,6 +54,7 @@ export function discoveryBindings(
 export function toolDefinitions(catalog: ToolCatalog): Array<[string, ToolDefinition]> {
   return Object.entries(catalog.tools).map(([name, execute]) => {
     const metadata = catalog.describe(name);
+
     if (metadata === undefined) throw new Error("Missing upstream catalog metadata.");
 
     return [name, { ...metadata, execute }];

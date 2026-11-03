@@ -1,10 +1,12 @@
 # @codemode-mcp-gateway/mcp
 
-Two adapters between MCP and code-mode execution:
+MCP adapters and metadata-driven tool discovery:
 
 1. `createMcpCatalog(client)` adapts an already-connected MCP client's tools.
 2. `createCodemodeServer({ execute })` exposes an application-supplied executor as
    one MCP tool, `execute({ code })`.
+3. `ToolCatalog` and `createDiscoveryTools` provide generic BM25 search and schema
+   inspection over the tools actually advertised by connected servers.
 
 ## Setup
 
@@ -93,6 +95,58 @@ The original cause is available to the executor's host-only `onToolException` ob
 for both cases.
 
 ## Discovery and limits
+
+Search requires no preconfigured tool catalog, server names, business-domain rules,
+embeddings, or model calls. `createMcpCatalog` reads **all pages of `tools/list`**
+from the connected client and builds the BM25 index from that metadata. The gateway
+combines available upstream catalogs under qualified names and rebuilds the index
+when it publishes a new catalog revision. The same logic applies to any configured
+upstream; no benchmark fixtures are imported by production packages.
+
+```ts
+import { createMcpCatalog, createDiscoveryTools } from "@codemode-mcp-gateway/mcp";
+
+// Any connected MCP client; the caller chooses its transport and authentication.
+const catalog = await createMcpCatalog(client);
+const discovery = createDiscoveryTools(catalog);
+const page = discovery.searchTools({ query: "search documents", limit: 5 });
+```
+
+BM25 uses `k1 = 1.2`, `b = 0.75`, smoothed IDF, term-frequency saturation, and
+document-length normalization. Names, complete descriptions, schema property names,
+titles/descriptions, and string enum/const values form each document. Nested schemas,
+compositions, and local definitions are traversed without fetching references.
+JSON syntax, defaults, identifiers/URLs, callbacks, and private extension fields
+are not indexed. Identifier punctuation/camel case, Unicode word segmentation,
+and limited English plural aliases support lexical matching.
+
+Case-insensitive exact tool names rank first; otherwise BM25 determines order,
+with insertion order for ties and literal substring matches as a fallback.
+There are no hand-coded invoice, calendar, webhook, permission, or audience rules,
+nor synonym expansion, typo correction, or capability inference. A match is not
+proof of capability or authorization; inspect the schema before invocation.
+Unknown paraphrases can miss. Reformulate with words advertised by the server.
+
+`ToolCatalog.create(definitions)` also supports application-defined tool sets.
+It snapshots bindings and searchable text; manually supplied schemas remain
+descriptive, read-only references, not validators. `catalog.search(query)` returns
+all matching full metadata; `catalog.describe(name)` performs exact lookup.
+`createDiscoveryTools(catalog)` exposes ordinary callbacks: `searchTools` returns
+`{ tools, total, nextOffset }`, defaulting to five compact previews without schemas;
+`describeTool({ name })` returns the full description/schema. Follow `nextOffset`
+with the same query to browse more matches. Helpers never invoke target tools.
+
+Migration: import `ToolCatalog`, `ToolDescription`, `ToolSearchPage`, and
+`createDiscoveryTools` from `@codemode-mcp-gateway/mcp`, not `codemode`.
+`defineTool`, `ToolDefinition`, validation, and execution remain in `codemode`.
+Earlier domain-specific ranking guarantees are superseded; the old implementation
+and tests remain under `scripts/fixtures/search-legacy/` for historical checks only.
+
+For discovery against your own stdio server, without binding any target for execution:
+
+```sh
+bun --conditions=development run packages/mcp/examples/discovery.ts <mcp-command> [args...]
+```
 
 `createMcpCatalog(client, { timeoutMs, signal, onToolResponse }?)` lists tools and compiles input
 schemas once. Discovery defaults to a 15-second overall deadline, including

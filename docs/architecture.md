@@ -12,8 +12,8 @@ codemode-mcp-gateway (composition, CLI, transports, upstreams)
 - **Codemode** owns execution policy, worker admission/supervision, QuickJS, and
   the host/guest serialization boundary. It has no MCP or gateway dependency.
   Worker and VM implementation lives under `packages/codemode/src/runtime/`.
-- **MCP** adapts connected clients into catalogs and borrowed executors into
-  servers. It imports codemode's public API, not its runtime. The application
+- **MCP** owns tool catalogs, BM25 metadata search, discovery helpers, connected-client
+  adaptation, and borrowed-executor servers. It imports codemode's public API, not its runtime. The application
   supplies the executor; the adapter does not choose or construct an engine.
 - **Gateway** is the composition root. It chooses the executor, opens upstreams,
   supplies discovery, and exposes shared execution through MCP sessions.
@@ -27,21 +27,26 @@ installed consumers load compiled `dist/` artifacts.
 
 ## Codemode structure
 
-| Location                  | Responsibility                                                                                                    |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `catalog.ts`              | Tool definitions, metadata/callback snapshots, and exact-name lookup                                              |
-| `search.ts`               | Text tokenization/plural aliases, exact-name/name-coverage preferences, substring eligibility, and stable ranking |
-| `bm25.ts`                 | Corpus frequency statistics and the BM25 scoring function, independent of tool names and discovery                |
-| `discovery.ts`            | Discovery argument validation, description previews, pagination, and the public page type                         |
-| `executor.ts`, `runtime/` | Host admission/supervision and worker-local QuickJS execution                                                     |
+| Location                    | Responsibility                                                     |
+| --------------------------- | ------------------------------------------------------------------ |
+| `definition.ts`, `tools.ts` | Native tool definitions, validation, and callback/result contracts |
+| `executor.ts`, `runtime/`   | Host admission/supervision and worker-local QuickJS execution      |
 
-The search policy delegates numeric scoring to `createBm25`; the `bm25` function
-contains the scoring formula. BM25 receives pretokenized documents with opaque
-values, and search requires only names/descriptions while preserving complete
-metadata in its results. Neither module imports catalog types, avoiding a type
-dependency cycle. Discovery depends on the catalog contract, not the scoring
-implementation. These modules remain internal: callers and tests use the same
-package-root catalog/discovery API.
+## MCP structure
+
+| Location       | Responsibility                                                                       |
+| -------------- | ------------------------------------------------------------------------------------ |
+| `catalog.ts`   | Catalog snapshots, exact-name lookup, runtime `tools/list` adaptation and invocation |
+| `search.ts`    | Names/descriptions/schema text, generic tokenization, exact-name and BM25 ordering   |
+| `bm25.ts`      | Corpus statistics, length normalization, and term-frequency scoring                  |
+| `discovery.ts` | Argument validation, compact previews, pagination and schema inspection              |
+| `server.ts`    | MCP exposure of a borrowed executor                                                  |
+
+Search is built from advertised metadata, not known server identities or domain
+rules. The gateway combines whichever upstreams are available and publishes new
+catalog/index snapshots as connections change. Codemode receives callback names
+only; it neither imports MCP nor owns retrieval policy. Public callers use MCP's
+package-root catalog/discovery API; scoring/tokenization remain internal.
 
 ## Gateway structure
 

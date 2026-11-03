@@ -1,7 +1,11 @@
 import { ok, deepEqual } from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { CodeExecutor, createDiscoveryTools } from "@codemode-mcp-gateway/codemode";
-import { createMcpCatalog, createCodemodeServer } from "@codemode-mcp-gateway/mcp";
+import { CodeExecutor } from "@codemode-mcp-gateway/codemode";
+import {
+  createMcpCatalog,
+  createCodemodeServer,
+  createDiscoveryTools,
+} from "@codemode-mcp-gateway/mcp";
 import { Configuration, Gateway } from "codemode-mcp-gateway";
 import { dirname } from "node:path";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
@@ -22,6 +26,7 @@ for (const name of [
 
 await using cleanup = new AsyncDisposableStack();
 const upstream = new McpServer({ name: "packed-upstream", version: "1" });
+
 upstream.registerTool(
   "add",
   { inputSchema: z.object({ a: z.number(), b: z.number() }) },
@@ -30,13 +35,22 @@ upstream.registerTool(
     structuredContent: { sum: a + b },
   }),
 );
+
 const upstreamClient = new Client({ name: "packed-catalog", version: "1" });
 const [clientWire, upstreamWire] = InMemoryTransport.createLinkedPair();
+
 cleanup.defer(() => upstream.close());
+
 cleanup.defer(() => upstreamClient.close());
+
 await upstream.connect(upstreamWire);
+
 await upstreamClient.connect(clientWire);
+
 const catalog = await createMcpCatalog(upstreamClient);
+
+// The installed MCP package indexes advertised input properties as well as names/descriptions.
+deepEqual(catalog.search("b").map((tool) => tool.name), ["add"]);
 
 const executor = new CodeExecutor();
 const tools = { ...catalog.tools, ...createDiscoveryTools(catalog) };
@@ -47,10 +61,15 @@ const server = createCodemodeServer({
 
 const agent = new Client({ name: "packed-agent", version: "1" });
 const [agentWire, serverWire] = InMemoryTransport.createLinkedPair();
+
 cleanup.defer(() => server.close());
+
 cleanup.defer(() => agent.close());
+
 await server.connect(serverWire);
+
 await agent.connect(agentWire);
+
 deepEqual(
   (await agent.listTools()).tools.map((tool) => tool.name),
   ["execute"],
@@ -65,6 +84,7 @@ deepEqual(sum, { content: [{ type: "text", text: "5" }] });
 
 const binary = process.argv[2];
 const config = process.argv[3];
+
 if (binary === undefined || config === undefined)
   throw new Error("Expected packaged CLI and configuration paths.");
 
@@ -77,17 +97,24 @@ const transport = new StdioClientTransport({
 });
 
 const closed = Promise.withResolvers<void>();
+
 transport.onclose = () => closed.resolve();
+
 const connecting = cli.connect(transport, { timeout: 5_000 });
 const spawned = transport.pid !== null;
+
 cleanup.defer(async () => {
   if (spawned) await closed.promise;
 });
+
 cleanup.defer(() => transport.close());
+
 cleanup.defer(() => cli.close());
+
 await connecting;
 
 const readySignal = AbortSignal.timeout(5000);
+
 while (true) {
   readySignal.throwIfAborted();
 
@@ -130,11 +157,15 @@ await using named = new Gateway(
 );
 
 await named.start();
+
 const namedServer = named.createServer();
 const namedClient = new Client({ name: "packed-named", version: "1" });
 const [namedLocal, namedRemote] = InMemoryTransport.createLinkedPair();
+
 cleanup.defer(() => namedClient.close());
+
 await namedServer.connect(namedRemote);
+
 await namedClient.connect(namedLocal);
 
 const combined = await namedClient.callTool({

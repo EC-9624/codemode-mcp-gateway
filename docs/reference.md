@@ -402,12 +402,8 @@ metadata and the callback owns validation. Discovery schema objects should be
 treated as read-only.
 
 ```ts
-import {
-  createDiscoveryTools,
-  CodeExecutor,
-  ToolCatalog,
-  ToolResult,
-} from "@codemode-mcp-gateway/codemode";
+import { CodeExecutor, ToolResult } from "@codemode-mcp-gateway/codemode";
+import { createDiscoveryTools, ToolCatalog } from "@codemode-mcp-gateway/mcp";
 
 const catalog = ToolCatalog.create({
   answer: {
@@ -438,21 +434,183 @@ await sandbox.execute(
 );
 ```
 
-- Search ranks a case-insensitive exact name first, then distinct whitespace query
-  fragments found in the name, then BM25 relevance over the combined name and full
+- Current search belongs to `@codemode-mcp-gateway/mcp`, not the execution package.
+  `createMcpCatalog` indexes the metadata returned by the connected server's
+  `tools/list`; the gateway rebuilds a combined index when it publishes a catalog
+  revision. No fixtures, model calls, or known-server rules participate.
+- Exact case-insensitive names rank first, followed by BM25 over names, complete
+  descriptions, and descriptive input-schema text. BM25 uses `k1 = 1.2`, `b = 0.75`,
+  smoothed IDF, frequency saturation, and length normalization; ties preserve
+  insertion order. Unicode/identifier tokenization and limited English plural aliases
+  support lexical matching. Literal substrings remain fallbacks. There is no domain
+  inference, synonym expansion, or typo correction. Inspect schemas; relevance is
+  not proof of capability. See the [MCP package guide](../packages/mcp/README.md#discovery-and-limits).
+
+<details>
+<summary>Superseded domain-specific policy (historical only, not current behavior)</summary>
+
+- The previous search ranked a case-insensitive exact name first, then communication-audience
+  conflicts, explicit documentation-result preference, webhook-purpose preference, scoped subject/action
+  agreement, recognized invoice-state compatibility, affirmative audience support,
+  neutral invoice-collection output preference, bounded complete-concept coverage
+  for nominal requests, meaningful whole-token
+  name groups, normal operation hints, literal/read-name
+  fallback, and weighted BM25 over the combined name and full
   description. BM25 uses `k1 = 1.2`, `b = 0.75`, positive smoothed IDF, term-frequency
   saturation, and document-length normalization. Statistics are built once per
   catalog snapshot. The index splits camel-case/acronym identifiers and punctuation
   into Unicode letter/number tokens, using NFKC normalization. Queries are lowercased
   before tokenization so query casing cannot change ranking; duplicate tokens are
-  counted once. Limited English plural aliases are added alongside original tokens
+  counted once. Conversational filler is ignored for scoring unless it is the whole
+  query. Name boosts do not count `me` inside `membership`; related English words
+  share a name-match group rather than multiplying coverage. Generic retrieval
+  alternatives do not count as specific name evidence when other query groups exist.
+  Literal retrieval-name matches and related read-name fallback break later ties;
+  the latter applies only without a specific name match. Limited English plural aliases are added alongside original tokens
   (for example, `invoices`/`invoice` and `deliveries`/`delivery`); singular-ending
   guards and exceptions keep `news` distinct from `new`. This is a heuristic, not
-  comprehensive stemming or language detection. Existing raw substring matches remain eligible even without token
+  comprehensive stemming or language detection. Limited English operation/entity
+  aliases and phrase hints improve recall; original tokens have weight 1, spelling
+  corrections 0.8, and related alternatives 0.35. Inferred phrase hints have weight 1.
+  Four bounded technical abbreviations (`prod`/`production`, `deploy`/`deployment`,
+  `fn`/`function`, `src`/`source`) acquire full-form weight 1 only in qualifying
+  deployment or software context. Metadata is qualified separately: only an actual
+  abbreviated name token gains full-concept name priority, not every qualifier
+  mentioned in its description. Production is never an alias for staging. Bare
+  short forms, finance FN codes, and image src fields do not acquire software meaning
+  from a generic `code` word alone. Returned names/descriptions remain unchanged.
+  A description's leading operation takes precedence over verbs mentioned later or
+  a misleading action name. Limited clause/object context distinguishes removing
+  access or scoped membership from deleting content, and narrow calendar-time
+  changes from generic updates. Access-log deletion and multi-field updates retain
+  their original operation category. Generic updates rank as weaker alternatives
+  to dedicated reschedulers, not as equivalent specific actions.
+  Explicitly negated operations lose ranking priority;
+  for ranking, exporting a representation is compatible with a retrieval request.
+  These heuristics do not establish capabilities or permissions.
+  Scoped imperative `write`/`leave` requests recognize note/comment creation,
+  existing-comment updates, reply sends, and explicit drafts. Communication-audience
+  hints distinguish private/internal/staff-only from public/customer-visible output.
+  Conflicting audiences lose ranking priority, even against a read-only alternative;
+  that alternative still cannot perform the requested write. Mixed audiences remain
+  ambiguous. Primary description declarations override misleading action names;
+  instructions and denied write capabilities are not audience declarations.
+  Private keys and namespaces alone do not imply a communication audience.
+  For communication queries, some note/comment/annotation/message/email subject
+  evidence ranks above an unrelated creator found only through operation expansion.
+  This is boolean evidence, not a topic-word count; incidental modifiers and
+  action-like reply/response words cannot override a configuration operation.
+  Readers still rank below matching creators when both have object evidence.
+  Neither ordering nor a reader's subject match proves it can perform a write.
+  A retrieval-like leading description with a direct documentation object is a
+  documentation-only hint. Such tools lose priority for data/action requests and
+  gain it for explicit documentation requests, including instructions whose topic
+  mentions a mutation. Guide edits, documentation-file metadata, mixed data/guide
+  outputs, and guide-star coordinates are distinct. Namespaces and incidental
+  documentation mentions do not establish output kind. An unclassified tool is
+  not thereby known to produce live data; all existing candidates remain eligible.
+  Nominal requests with at least three distinct concept groups prefer complete
+  coverage in the primary description, then complete name/description coverage,
+  before partial entity-name matches. The primary declaration excludes later
+  sentences, report links, reference/instruction mentions, and denied outputs.
+  Recognized operations, communication/documentation requests, shorter queries,
+  and exact names retain their existing precedence. These coverage tiers are
+  lexical evidence, not proof that a tool produces every mentioned output.
+  Standing-mail hints require explicit automated-reply context or an absence
+  announcement triggered by incoming mail. Only qualifying requests group auto/
+  automatic, reply/response/responder, mail/email/mailbox/inbox, and absence/OOO
+  terminology. Canonical cue words are protected from unrelated spelling corrections.
+  Supported recurring announcements infer configuration, while primary settings
+  reads remain reads and one-time/manual requests retain send semantics. HTTP
+  responses, bare calendar OOO status, and unrelated mail automation do not qualify.
+  This marks communication context only, not private/public visibility or permission.
+  A leading stop/prevent/block/deny access request can infer revocation when its
+  actor/action/resource shape has principal-role, explicit-access, or content-
+  preservation evidence. Known process actors remain cancellation requests. Only
+  that context relates folder/directory terms and prioritizes its resource and
+  operation before names. Descriptions with the same primary shape can declare a
+  revocation hint; read instructions and negated requests do not. This does not
+  resolve identities, prove capabilities, authorize access changes, or guarantee
+  that files or permissions will remain unchanged if a tool is later executed.
+  Scoped physical coffee/café lookups relate coffee/cafe/café forms and near/nearby/
+  nearest/closest wording, including spatial `close by` without boosting a close-
+  account action name. Lookup hints apply only to supported read/nominal proximity
+  requests, not explicit creation, documentation, negated topics, or recognized
+  news/definition/commodity-price topics. New alias-only matches need café or
+  proximity evidence; existing literal/substring matches remain eligible. These
+  are retrieval hints, not geolocation, a distance calculation, or a venue-data guarantee.
+  Invoice/bill retrieval treats payment completion and deadline status separately.
+  Negated completion can identify unpaid bills; it implies overdue only with a
+  supported past-deadline cue. Plain unpaid and not-yet-due requests remain distinct.
+  Paid-after-deadline receipts stay paid. Primary state declarations override
+  misleading status names, while mixed/partial states, examples, and future payment
+  promises are not treated as proof of completed payment. Reads retain operation
+  priority over matching-state writers; mutations and nonfinancial paid leave do not
+  acquire invoice-read semantics. New alias-only matches need invoice/bill evidence.
+  These hints neither compute dates nor inspect actual payment records or authorize
+  financial actions; declared scopes do not prove parameter/filter support.
+  Recognized neutral plural/list invoice requests prefer primary collection readers,
+  then single-invoice fallback readers, ahead of profile/payment or unclassified
+  output. Descriptions, not names or incidental invoice references, establish the
+  hint. Totals/history/fields/templates and mixed outputs are not treated as whole
+  invoice collections. Explicit state, mutation, communication, single-record, and
+  documentation requests retain their existing policies. No candidates are removed
+  or added; output granularity does not prove filtering or parameter support.
+  Contact consolidation can be inferred from a qualified leading make/turn request
+  for multiple duplicate contact/person records or address-book entries into one.
+  Explicit merges use scoped action priority; primary detection reads stay reads,
+  including topics about a potential later merge. Explicit contact/address-book
+  metadata supplies mutation subject evidence, while broader person-record evidence
+  is usable for read requests only. Incidental contact details, copies, reports,
+  templates, field updates, creation, and deletion remain distinct. New alias-only
+  consolidation matches require the corresponding subject evidence. People are not
+  globally equated with contacts, and no identity lookup, merge execution, authorization,
+  or preservation of record details is guaranteed by search ranking.
+  Webhook-purpose hints distinguish subscription/configuration from history and
+  preserve primary settings reads. Primary declarations and query objects, rather
+  than incidental registration words or action names, supply purpose. A scoped
+  nominal webhook mention can prefer subscription tools without implying creation;
+  a bare mention remains unspecified. Callback-only text needs HTTP/URL/endpoint
+  evidence; ordinary programming callbacks do not qualify. Retry/deletion and
+  documentation policies remain distinct. Related audit readers are useful lexical
+  fallbacks, not proof that they configure subscriptions. No aliases, candidates,
+  tool capabilities, permissions, or execution guarantees are added by this preference.
+  Unknown ASCII words of length 4–32 may be corrected within one edit, including
+  adjacent transposition, using indexed public metadata. At most the first eight
+  scoring tokens are considered; more than three equally near candidates disables
+  correction. Known words, protected endings, and alphanumeric identifiers are not
+  corrected; recognized abbreviations are protected from unrelated spelling corrections.
+  Unique corrections inform interpreted operation/audience context; ambiguous
+  corrections remain scoring alternatives only. Original query text is preserved
+  for exact names and substring eligibility.
+  New typo- or abbreviation-only candidates need multiple-term evidence for multiword queries
+  and cannot contradict a recognized requested operation. A bounded rescheduling
+  exception accepts a generic updater only when its primary description advertises
+  timing edits on a calendar object and a calendar subject is shared with the query.
+  This declaration supplies action evidence alongside that separate subject match;
+  an update verb or matching name alone is insufficient. Denied/read-only timing,
+  input-only or later-clause timing, and explicitly excluded operations do not qualify.
+  Ordinary spelling limits, literal eligibility, and ranking precedence are unchanged.
+  This is advertised compatibility, not proof of actual parameter or time-edit support.
+  A generic invoice reader can likewise supply filter evidence for an approximate-only
+  state query when it advertises every requested completion/deadline filter axis,
+  shares invoice/bill evidence, has a recognized read operation, and declares no
+  conflicting or ambiguous fixed scope. Filter names/examples, exposed fields,
+  indirect mentions, denials, and writers do not gain that exception. Existing
+  literal candidates and paid/unpaid ranking distinctions remain intact; advertised
+  filters do not prove endpoint parameter support. When no operation is recognized,
+  these approximate candidates require every scoring token to be known,
+  successfully corrected, or context-qualified as an abbreviation; expanded nouns
+  alone do not resolve an opaque action.
+  Fully corrected custom operations do not need a built-in operation category.
+  Existing raw substring matches remain eligible even without token
   matches; substring coverage breaks equal BM25 scores, then ties retain catalog
   order. Blank or unmatched host queries return an empty list. No schemas, callbacks,
   or private metadata enter the search index. See [search evaluation](search-evaluation.md)
   for the formula, limitations, and reproducible comparison with the previous ranker.
+
+</details>
+
 - Host `catalog.search()` returns all matching full metadata, including input schemas.
   `catalog.describe()` and guest `describeTool` return complete metadata for one name.
   Neither exposes implementations or extra definition fields, or invokes a tool.
@@ -488,7 +646,8 @@ schema's inferred **output** type, including intentional transformations:
 
 ```ts
 import { z } from "zod";
-import { defineTool, CodeExecutor, ToolCatalog, ToolResult } from "@codemode-mcp-gateway/codemode";
+import { defineTool, CodeExecutor, ToolResult } from "@codemode-mcp-gateway/codemode";
+import { ToolCatalog } from "@codemode-mcp-gateway/mcp";
 
 const catalog = ToolCatalog.create({
   length: defineTool({

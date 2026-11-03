@@ -1,0 +1,217 @@
+{
+  "kind": "current-bm25-benchmark-baseline",
+  "runtime": { "bun": "1.4.3", "platform": "darwin", "arch": "arm64", "cpu": "Apple M3 Pro" },
+  "rankingSourceSha256": "96ae656047ec3eeae8213f6c118e3b7482579bd79055c17fb200f625ac20b568",
+  "inputs": {
+    "catalogsSha256": "826efbdd87c2c6556c13c867cec84f899fa0d4bc3daef62116fcf838c32f0c2d",
+    "queriesSha256": "aa14d87e747596c438ee7f34ddea711e6bec4f627d632b852bd5a897d07f0a5a",
+    "fixedRankersSha256": "afc91339d2a6a3d56aa6351ff95dd6443769b07d1286840113956d6daebc84ff",
+    "comparisonRunnerSha256": "9a044226806b9c0cf133c98cb20e9e7858e97057158d25428528eea00616f172",
+    "performanceFixtureSha256": "ecbadb8c804644ea599945e9041c0ff7d9fd35182fde74f69e64043ee2790888"
+  },
+  "relevance": {
+    "scope": "mixed",
+    "track": "enriched",
+    "tasks": 29,
+    "queryFormulations": 58,
+    "totalEvaluations": 928,
+    "supportedTasks": 24,
+    "unsupportedTasks": 5,
+    "summaries": [
+      {
+        "algorithm": "current-bm25",
+        "formulation": "request",
+        "ndcgAt5": 0.666343156605421,
+        "recallAt5": 0.7916666666666666,
+        "recallAt20": 0.861111111111111,
+        "unsupportedWithCandidates": 5
+      },
+      {
+        "algorithm": "current-bm25",
+        "formulation": "authored-search",
+        "ndcgAt5": 0.9710179708108885,
+        "recallAt5": 0.9652777777777777,
+        "recallAt20": 0.986111111111111,
+        "unsupportedWithCandidates": 5
+      },
+      {
+        "algorithm": "gateway-frozen",
+        "formulation": "request",
+        "ndcgAt5": 0.37041428333375537,
+        "recallAt5": 0.3958333333333333,
+        "recallAt20": 0.7083333333333334,
+        "unsupportedWithCandidates": 5
+      },
+      {
+        "algorithm": "gateway-frozen",
+        "formulation": "authored-search",
+        "ndcgAt5": 0.7797174870557319,
+        "recallAt5": 0.798611111111111,
+        "recallAt20": 0.9652777777777777,
+        "unsupportedWithCandidates": 5
+      },
+      {
+        "algorithm": "opencode-style",
+        "formulation": "request",
+        "ndcgAt5": 0.424290181298316,
+        "recallAt5": 0.4791666666666667,
+        "recallAt20": 0.7708333333333334,
+        "unsupportedWithCandidates": 5
+      },
+      {
+        "algorithm": "opencode-style",
+        "formulation": "authored-search",
+        "ndcgAt5": 0.7952788755571483,
+        "recallAt5": 0.8819444444444443,
+        "recallAt20": 0.986111111111111,
+        "unsupportedWithCandidates": 5
+      },
+      {
+        "algorithm": "pi-style",
+        "formulation": "request",
+        "ndcgAt5": 0.5811857966199746,
+        "recallAt5": 0.7083333333333334,
+        "recallAt20": 0.875,
+        "unsupportedWithCandidates": 5
+      },
+      {
+        "algorithm": "pi-style",
+        "formulation": "authored-search",
+        "ndcgAt5": 0.9669093463945003,
+        "recallAt5": 0.986111111111111,
+        "recallAt20": 0.986111111111111,
+        "unsupportedWithCandidates": 5
+      }
+    ],
+    "tradeoffs": [
+      {
+        "against": "gateway-frozen",
+        "formulation": "request",
+        "currentNdcgWins": 12,
+        "currentNdcgLosses": ["staged-patch", "merge-pr"],
+        "currentNdcgTies": 10,
+        "currentRecallAt5Losses": [],
+        "currentRecallAt20Losses": ["unstage-all", "review-request"]
+      },
+      {
+        "against": "gateway-frozen",
+        "formulation": "authored-search",
+        "currentNdcgWins": 7,
+        "currentNdcgLosses": [],
+        "currentNdcgTies": 17,
+        "currentRecallAt5Losses": [],
+        "currentRecallAt20Losses": []
+      },
+      {
+        "against": "opencode-style",
+        "formulation": "request",
+        "currentNdcgWins": 11,
+        "currentNdcgLosses": ["merge-pr"],
+        "currentNdcgTies": 12,
+        "currentRecallAt5Losses": [],
+        "currentRecallAt20Losses": ["review-request"]
+      },
+      {
+        "against": "opencode-style",
+        "formulation": "authored-search",
+        "currentNdcgWins": 9,
+        "currentNdcgLosses": ["issue-reply"],
+        "currentNdcgTies": 14,
+        "currentRecallAt5Losses": [],
+        "currentRecallAt20Losses": []
+      },
+      {
+        "against": "pi-style",
+        "formulation": "request",
+        "currentNdcgWins": 7,
+        "currentNdcgLosses": ["issue-search", "issue-reply"],
+        "currentNdcgTies": 15,
+        "currentRecallAt5Losses": ["issue-reply"],
+        "currentRecallAt20Losses": ["review-request"]
+      },
+      {
+        "against": "pi-style",
+        "formulation": "authored-search",
+        "currentNdcgWins": 2,
+        "currentNdcgLosses": ["issue-reply", "issue-labels"],
+        "currentNdcgTies": 20,
+        "currentRecallAt5Losses": ["issue-labels"],
+        "currentRecallAt20Losses": []
+      }
+    ]
+  },
+  "performance": {
+    "watchdogMs": 120000,
+    "rssGuardBytes": 1073741824,
+    "scenarios": [
+      {
+        "toolCount": 100,
+        "profile": "short",
+        "completed": true,
+        "buildMs": 3.08479100000001,
+        "retainedHeapBytes": 561995,
+        "peakRssBytes": 61407232,
+        "allMatchMedianMs": 0.014082999999999402,
+        "allMatchP95Ms": 0.017499999999998295
+      },
+      {
+        "toolCount": 1000,
+        "profile": "short",
+        "completed": true,
+        "buildMs": 9.010792000000002,
+        "retainedHeapBytes": 3811406,
+        "peakRssBytes": 78512128,
+        "allMatchMedianMs": 0.1292919999999924,
+        "allMatchP95Ms": 0.14429100000000972
+      },
+      {
+        "toolCount": 10000,
+        "profile": "short",
+        "completed": true,
+        "buildMs": 53.369,
+        "retainedHeapBytes": 36625102,
+        "peakRssBytes": 217841664,
+        "allMatchMedianMs": 2.796833000000106,
+        "allMatchP95Ms": 4.571333000000095
+      },
+      {
+        "toolCount": 50000,
+        "profile": "short",
+        "completed": true,
+        "buildMs": 226.91420900000003,
+        "retainedHeapBytes": 184179716,
+        "peakRssBytes": 743965696,
+        "allMatchMedianMs": 22.0836249999993,
+        "allMatchP95Ms": 24.10962500000096
+      },
+      {
+        "toolCount": 1000,
+        "profile": "long repeated documentation",
+        "completed": true,
+        "buildMs": 45.8485,
+        "retainedHeapBytes": 7023028,
+        "peakRssBytes": 122634240,
+        "allMatchMedianMs": 0.14612499999998363,
+        "allMatchP95Ms": 0.1740000000000066
+      }
+    ]
+  },
+  "reports": [
+    {
+      "file": "search-bm25-comparison.jsonl",
+      "sha256": "de7d3d5d2a49eefbba0eb23562bbf0edbe7481d7567505ab667e3c3ba19db08a"
+    },
+    {
+      "file": "search-bm25-performance.jsonl",
+      "sha256": "ea2285ed390c18ebebca1014705066c7c3ec3c4171f82d6d2087e092b1d391de"
+    }
+  ],
+  "modelCalls": 0,
+  "targetExecutions": 0,
+  "limitations": [
+    "Previously inspected authored judgments over Git/GitHub only; not blind validation, real-user accuracy, or agent success.",
+    "Enriched candidates retain different schema projections; this is not identical-field weighting.",
+    "Synthetic capacity workload; phase-boundary RSS guard is not an OS memory cap. Timings are machine/run-specific.",
+    "Raw reports are retained outside the checkout. Older measurement files remain historical and unchanged."
+  ]
+}

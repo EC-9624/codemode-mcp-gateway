@@ -5,13 +5,8 @@ import {
   InsufficientScopeError,
 } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import {
-  ToolCatalog,
-  ToolResult,
-  type ToolDefinition,
-  type ToolContext,
-} from "@codemode-mcp-gateway/codemode";
-import { createMcpCatalog } from "@codemode-mcp-gateway/mcp";
+import { ToolResult, type ToolDefinition, type ToolContext } from "@codemode-mcp-gateway/codemode";
+import { createMcpCatalog, ToolCatalog } from "@codemode-mcp-gateway/mcp";
 import { resolveHeaders, type ServerConfiguration } from "../config.ts";
 import { type CredentialStore, type OAuthConnection } from "../auth/credentials.ts";
 import { OAuthSession } from "../auth/session.ts";
@@ -119,6 +114,7 @@ export async function connectUpstream(
   const client = new Client({ name: "codemode-mcp-gateway", version: "0.0.0" });
   const initializing = events.phase?.("initialize");
   let connecting: Promise<void>;
+
   try {
     connecting = client.connect(transport, { signal: handshake, timeout: 5_000 });
   } catch (cause) {
@@ -132,6 +128,7 @@ export async function connectUpstream(
   });
   setup.defer(() => transport.close());
   setup.defer(() => client.close());
+
   if (transport instanceof StreamableHTTPClientTransport) {
     setup.defer(async () => {
       // A known unusable grant cannot authenticate session deletion. Local transport
@@ -160,6 +157,7 @@ export async function connectUpstream(
     initializing?.end(false);
   } catch (cause) {
     initializing?.end(true);
+
     if (cause instanceof AuthorizationError) {
       authorizationUnavailable = true;
       throw cause;
@@ -178,6 +176,7 @@ export async function connectUpstream(
 
   let catalog: ToolCatalog;
   const discovery = events.phase?.("discovery");
+
   try {
     catalog = await createMcpCatalog(client, {
       signal,
@@ -186,6 +185,7 @@ export async function connectUpstream(
     discovery?.end(false);
   } catch (cause) {
     discovery?.end(true);
+
     if (cause instanceof AuthorizationError) {
       authorizationUnavailable = true;
       throw cause;
@@ -235,6 +235,7 @@ function createTransport(
   }
 
   const headers = resolveHeaders(upstream.headers);
+
   if (!headers.ok) throw new GatewayError(headers.message);
 
   return new StreamableHTTPClientTransport(new URL(upstream.url), {
@@ -253,6 +254,7 @@ function createTransport(
 
       const response = await fetch(url, { ...init, ...(signal === undefined ? {} : { signal }) });
       session?.observe(response, init?.headers);
+
       // The SDK reports expired sessions as request failures without closing the
       // transport. Reinitialize on a later execution; never replay this request.
       if (

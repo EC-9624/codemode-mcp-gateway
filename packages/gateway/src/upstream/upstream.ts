@@ -1,4 +1,4 @@
-import { type ToolCatalog } from "@codemode-mcp-gateway/codemode";
+import { type ToolCatalog } from "@codemode-mcp-gateway/mcp";
 import { SdkError, SdkErrorCode } from "@modelcontextprotocol/client";
 import { type ServerConfiguration } from "../config.ts";
 import { type ServerStatus } from "../server-status.ts";
@@ -10,8 +10,11 @@ import { fileCredentialStore } from "../auth/file-store.ts";
 import { type Telemetry, type SpanObservation } from "../observability/telemetry.ts";
 
 type PublicFailure = Extract<ServerStatus, { state: "failed" | "needs-auth" }>["error"];
+
 type Connection = Awaited<ReturnType<typeof connectUpstream>>;
+
 type Lease = { connection: Connection; users: number; retired: boolean; disposal?: Promise<void> };
+
 type State =
   | { kind: "disabled" | "connecting" }
   | { kind: "connected"; lease: Lease }
@@ -79,6 +82,7 @@ export class Upstream {
   status(): ServerStatus {
     const base = { name: this.name, updatedAt: this.updatedAt };
     const state = this.state;
+
     if (state.kind === "connected")
       return {
         ...base,
@@ -112,6 +116,7 @@ export class Upstream {
 
     if (this.state.kind === "needs-auth" && this.auth.kind === "oauth") {
       const loaded = await this.auth.store.load();
+
       if (!loaded.ok || loaded.value?.authorization.status !== "authorized") return;
 
       if (credentialVersion(loaded.value) === this.version) return;
@@ -147,6 +152,7 @@ export class Upstream {
 
     const operation = this.options.telemetry?.startSpan("gw.upstream.connect", attributes);
     let failure: "infrastructure_error" | undefined;
+
     try {
       await this.connect(operation);
     } catch (cause) {
@@ -175,14 +181,18 @@ export class Upstream {
     const attempt = ++this.attempt;
     this.update({ kind: "connecting" });
     let connection: Connection;
+
     try {
       const auth = this.auth;
+
       if (auth.kind === "oauth") {
         const loaded = await auth.store.load();
+
         if (!loaded.ok) throw AuthorizationError.beforeExchange(loaded.error);
 
         this.version = credentialVersion(loaded.value);
         const blocked = this.blocked.get(this.version);
+
         if (blocked !== undefined) throw blocked;
       }
 
@@ -198,8 +208,10 @@ export class Upstream {
               store: {
                 async load() {
                   const loaded = await auth.store.load();
+
                   if (loaded.ok) {
                     const failure = blocked.get(credentialVersion(loaded.value));
+
                     if (failure !== undefined) throw failure;
                   }
 
@@ -274,6 +286,7 @@ export class Upstream {
 
     if (this.signal.aborted || !connection.connected) {
       await connection[Symbol.asyncDispose]();
+
       if (!this.signal.aborted)
         this.unavailable({ kind: "connection", message: "Upstream closed during discovery." });
 
@@ -282,6 +295,7 @@ export class Upstream {
 
     const version = connection.credentialVersion;
     const blocked = version === undefined ? undefined : this.blocked.get(version);
+
     if (blocked !== undefined) {
       await connection[Symbol.asyncDispose]();
       this.authorizationFailed(blocked);
@@ -291,6 +305,7 @@ export class Upstream {
 
     const lease: Lease = { connection, users: 0, retired: false };
     this.leases.add(lease);
+
     if (version !== undefined) this.version = version;
 
     this.failures = 0;
@@ -307,6 +322,7 @@ export class Upstream {
     this.state = state;
     this.updatedAt = new Date().toISOString();
     this.events.changed();
+
     if (previous.kind === "connected") {
       previous.lease.retired = true;
       this.release(previous.lease);
@@ -342,6 +358,7 @@ export class Upstream {
     if (cause.credentialVersion !== undefined) this.version = cause.credentialVersion;
 
     const error = { kind: cause.failure.kind, message: this.authMessage(cause) };
+
     if (cause.recovery === "retry") {
       this.unavailable(error);
 

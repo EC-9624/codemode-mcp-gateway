@@ -3,16 +3,17 @@ import { cpus, release } from "node:os";
 import { fileURLToPath } from "node:url";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
-import { createMcpCatalog, createCodemodeServer } from "@codemode-mcp-gateway/mcp";
 import {
-  CodeExecutor,
+  createMcpCatalog,
+  createCodemodeServer,
   createDiscoveryTools,
-  type ExecutionReport,
-} from "@codemode-mcp-gateway/codemode";
+} from "@codemode-mcp-gateway/mcp";
+import { CodeExecutor, type ExecutionReport } from "@codemode-mcp-gateway/codemode";
 import { responseText } from "../packages/gateway/examples/output.ts";
 import { z } from "zod";
 
 const waves = Number(process.argv[2] ?? 5);
+
 if (process.argv.length > 4 || !Number.isInteger(waves) || waves < 2 || waves > 20) {
   console.error("Usage: bun run baseline:concurrency [waves-per-scenario: 2-20]");
   process.exit(1);
@@ -25,6 +26,7 @@ const scenarioSchema = z.object({
 });
 
 type Scenario = z.infer<typeof scenarioSchema>;
+
 type Sample = { step: string; elapsedMs: number; status: "completed" | "rejected" };
 
 const envelope = z.object({
@@ -85,6 +87,7 @@ const steps = [
 ];
 
 const childScenario = process.argv[3];
+
 if (childScenario !== undefined) {
   await measure(scenarioSchema.parse(JSON.parse(childScenario)));
 } else {
@@ -108,6 +111,7 @@ if (childScenario !== undefined) {
         "simulated agents multiplexed over one in-memory MCP adapter and executor; local MCP upstream",
     }),
   );
+
   for (const cadence of ["burst", "staggered"] as const) {
     for (const load of [
       { agents: 1, limit: 4 },
@@ -130,6 +134,7 @@ if (childScenario !== undefined) {
 
       const watchdog = setTimeout(() => child.kill(), waves * 20_000 + 30_000);
       let code;
+
       try {
         code = await child.exited;
       } finally {
@@ -208,6 +213,7 @@ async function measure(scenario: Scenario) {
 
   async function workflow() {
     const started = performance.now();
+
     for (const [index, step] of steps.entries()) {
       if (index > 0) await Bun.sleep(100);
 
@@ -223,6 +229,7 @@ async function measure(scenario: Scenario) {
       const elapsedMs = performance.now() - start;
       const report = envelope.parse(reports.get(code));
       reports.delete(code);
+
       if (!report.result.ok) {
         strictEqual(response.isError, true);
         strictEqual(report.result.error.maximum, scenario.limit);
@@ -352,6 +359,7 @@ async function measure(scenario: Scenario) {
 
 function latency(samples: Sample[]) {
   const sorted = samples.map((item) => item.elapsedMs).sort((a, b) => a - b);
+
   if (sorted.length === 0) return null;
 
   return {
@@ -367,6 +375,7 @@ async function connect(server: McpServer) {
   const cleanup = new AsyncDisposableStack();
   cleanup.defer(() => server.close());
   cleanup.defer(() => client.close());
+
   try {
     await server.connect(remote);
     await client.connect(local);

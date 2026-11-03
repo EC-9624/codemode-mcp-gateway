@@ -47,6 +47,7 @@ const sample = () => {
 };
 
 const sampler = setInterval(sample, 5);
+
 cleanup.defer(() => clearInterval(sampler));
 
 console.log(
@@ -69,17 +70,22 @@ console.log(
     osRss: "ps -o rss= -p PID; KiB converted to bytes",
   }),
 );
+
 snapshot("before", 0);
+
 for (let index = 0; index < 10; index++) await operation();
 
 snapshot("warmup", 0);
+
 const latencies: number[] = [];
 const started = performance.now();
 const cpu = process.cpuUsage();
+
 for (let completed = 0; completed < options.runs;) {
   const end = Math.min(completed + options.batch, options.runs);
   const batchStarted = performance.now();
   const samples: number[] = [];
+
   while (completed < end) {
     const count = Math.min(options.concurrency, end - completed);
     await Promise.all(
@@ -102,13 +108,16 @@ for (let completed = 0; completed < options.runs;) {
 
 const elapsedMs = performance.now() - started;
 const cpuUsed = process.cpuUsage(cpu);
+
 snapshot("complete", options.runs, {
   elapsedMs,
   executionsPerSecond: (options.runs * 1000) / elapsedMs,
   latencyMs: latency(latencies),
   cpuMicroseconds: cpuUsed,
 });
+
 await setTimeout(1000);
+
 snapshot("idle", options.runs);
 
 function snapshot(phase: string, completed: number, metrics = {}) {
@@ -150,6 +159,7 @@ function physicalFootprint() {
 
   const current = Number(output.match(/phys_footprint:\s*(\d+)\s+B/)?.[1]);
   const peak = Number(output.match(/phys_footprint_peak:\s*(\d+)\s+B/)?.[1]);
+
   if (
     !Number.isSafeInteger(current) ||
     current <= 0 ||
@@ -208,6 +218,7 @@ async function workload(): Promise<() => Promise<void>> {
         deepEqual(value, [42, 0]);
       } finally {
         clearTimeout(watchdog);
+
         if (!stopped) await worker.terminate();
 
         await exit.promise;
@@ -215,8 +226,8 @@ async function workload(): Promise<() => Promise<void>> {
       }
     };
 
-  const { CodeExecutor, ToolResult, createDiscoveryTools } =
-    await import("@codemode-mcp-gateway/codemode");
+  const { CodeExecutor, ToolResult } = await import("@codemode-mcp-gateway/codemode");
+  const { createDiscoveryTools } = await import("@codemode-mcp-gateway/mcp");
 
   const text = options.scenario === "tool" ? "x".repeat(1024 * 1024) : "";
 

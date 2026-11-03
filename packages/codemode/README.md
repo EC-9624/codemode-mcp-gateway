@@ -212,28 +212,18 @@ by guest limits. Call reports contain metadata only; the final guest result may
 include tool data the script deliberately returns.
 This is a working MVP, not a production-hardened sandbox.
 
-## Tools and discovery
+## Tool validation
 
 - `defineTool` binds Standard Schema validation and exports an
   input JSON Schema for discovery. The handler receives the validated arguments,
   including transformations. `validateTool` adapts a validator without requiring JSON export.
-- `ToolCatalog.create` snapshots callback bindings and public metadata. Manually
-  supplied `inputSchema` is descriptive; it does not validate calls by itself.
-- `createDiscoveryTools` supplies ordinary `searchTools` and `describeTool`
-  callbacks. The application chooses whether and under which names to expose them.
-  `searchTools({ query, limit?, offset? })` returns `{ tools, total, nextOffset }`:
-  five name/short-description previews by default, without schemas. Read `page.tools`
-  rather than the previous metadata array. Use `describeTool({ name })` for a selected
-  tool's complete description/schema; follow `nextOffset` for additional matches.
-  Host `catalog.search()` remains an unpaged list of full metadata. Exact names rank
-  first, followed by name-match coverage and BM25 relevance over names and complete
-  descriptions, with stable ties. The index splits camel-case identifiers and
-  punctuation, normalizes Unicode tokens, adds limited English plural aliases
-  without replacing original tokens, and retains substring matching. Schemas
-  and private fields are not indexed. See the repository's
-  [offline search evaluation](../../docs/search-evaluation.md) for scoring details,
-  relevance judgments, and baseline comparisons.
 - `SandboxLimits` exposes shared defaults and upper bounds.
+
+Catalogs, BM25 search, and `createDiscoveryTools` live in
+[`@codemode-mcp-gateway/mcp`](../mcp/README.md), not the execution package.
+Import `ToolCatalog`, `ToolDescription`, and `ToolSearchPage` from that package.
+Codemode accepts ordinary callback bindings and does not know which MCP servers
+are connected or how tools were discovered.
 
 Native schemas must implement both Standard Schema and Standard JSON Schema.
 `defineTool` exports the input schema once; transforms determine the handler's
@@ -286,7 +276,7 @@ bun run --cwd packages/codemode check
 ```
 
 The unit is a public module: flat `tests/*.test.ts` exercise `CodeExecutor`,
-`ToolCatalog`, `defineTool`, and `validateTool` through `@codemode-mcp-gateway/codemode`. Sandbox
+`defineTool` and `validateTool` through `@codemode-mcp-gateway/codemode`. Sandbox
 subjects are split by contract (tools, limits, cancellation, reports), not by
 implementation layers. Tests use real QuickJS and workers.
 

@@ -1,16 +1,18 @@
 const k1 = 1.2;
 const b = 0.75;
 
-/** Snapshot corpus statistics; score every value without imposing tool-specific ranking policy. */
+/** Snapshot corpus statistics; score every value without domain-specific ranking policy. */
 export function createBm25<T>(corpus: Iterable<{ value: T; tokens: readonly string[] }>) {
   const documents = [...corpus].map((document) => {
     const frequencies = new Map<string, number>();
+
     for (const token of document.tokens) frequencies.set(token, (frequencies.get(token) ?? 0) + 1);
 
     return { value: document.value, frequencies, length: document.tokens.length };
   });
 
   const documentFrequencies = new Map<string, number>();
+
   for (const document of documents) {
     for (const term of document.frequencies.keys())
       documentFrequencies.set(term, (documentFrequencies.get(term) ?? 0) + 1);
@@ -48,8 +50,10 @@ function bm25(
   normalization: number,
 ): number {
   let score = 0;
+
   for (const term of terms) {
     const frequency = frequencies.get(term) ?? 0;
+
     if (frequency === 0) continue;
 
     score += ((idf.get(term) ?? 0) * frequency * (k1 + 1)) / (frequency + normalization);

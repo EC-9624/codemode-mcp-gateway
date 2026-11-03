@@ -1,4 +1,14 @@
-import { type ExecutionReport, type ToolContext } from "@codemode-mcp-gateway/codemode";
+import {
+  type ExecutionReport,
+  type ToolContext,
+  type ToolSchema,
+} from "@codemode-mcp-gateway/codemode";
+
+export type ToolDescription = {
+  readonly name: string;
+  readonly description: string;
+  readonly inputSchema?: ToolSchema;
+};
 
 export type McpCatalogOptions = {
   /** Overall tool discovery deadline in milliseconds. Defaults to 15000. */

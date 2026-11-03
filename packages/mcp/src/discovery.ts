@@ -1,5 +1,6 @@
-import { type ToolCatalog, type ToolDescription } from "./catalog.ts";
-import { ToolResult, type SandboxTool } from "./tools.ts";
+import { type ToolCatalog } from "./catalog.ts";
+import { type ToolDescription } from "./types.ts";
+import { ToolResult, type SandboxTool } from "@codemode-mcp-gateway/codemode";
 
 /** Compact discovery page; use describeTool for complete descriptions and input schemas. */
 export type ToolSearchPage = {
@@ -24,6 +25,7 @@ export function createDiscoveryTools(catalog: ToolCatalog) {
 
       const limit = "limit" in args && args.limit !== undefined ? args.limit : 5;
       const offset = "offset" in args && args.offset !== undefined ? args.offset : 0;
+
       if (typeof limit !== "number" || !Number.isSafeInteger(limit) || limit < 1) {
         return ToolResult.failure("searchTools limit must be a positive safe integer.");
       }
@@ -64,6 +66,7 @@ export function createDiscoveryTools(catalog: ToolCatalog) {
       }
 
       const description = catalog.describe(args.name);
+
       if (!description) return ToolResult.failure("Tool not found in this catalog.");
 
       return ToolResult.success(description);

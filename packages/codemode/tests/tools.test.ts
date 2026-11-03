@@ -2,10 +2,8 @@ import { describe, expect, expectTypeOf, test } from "bun:test";
 import { z } from "zod";
 import {
   CodeExecutor,
-  createDiscoveryTools,
   defineTool,
   validateTool,
-  ToolCatalog,
   ToolResult,
   type ToolInputSchema,
 } from "@codemode-mcp-gateway/codemode";
@@ -103,31 +101,6 @@ describe("validated tools through CodeExecutor", () => {
     });
   });
 
-  test("discovery describes input while the handler receives asynchronously transformed output", async () => {
-    const catalog = ToolCatalog.create({
-      read: defineTool({
-        description: "Parse a count",
-        inputSchema: z.string().transform(async (value) => Number(value)),
-        execute: (count) => {
-          expectTypeOf(count).toEqualTypeOf<number>();
-
-          return ToolResult.success(count + 1);
-        },
-      }),
-    });
-
-    const sandbox = new CodeExecutor({
-      tools: { ...catalog.tools, ...createDiscoveryTools(catalog) },
-    });
-
-    const report = await sandbox.execute(`
-      const description = await tools.describeTool({ name: "read" });
-      return { type: description.inputSchema.type, value: await tools.read("2") };
-    `);
-
-    expect(report.result).toEqual({ ok: true, value: { type: "string", value: 3 } });
-  });
-
   test("cancellation during native validation fixes the report and prevents late side effects", async () => {
     const started = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
@@ -222,7 +195,6 @@ describe("defineTool", () => {
     });
 
     metadata.type = "string";
-    const catalog = ToolCatalog.create({ double: tool });
     const context = { signal: new AbortController().signal };
 
     const first = await tool.execute(2, context);
@@ -231,7 +203,7 @@ describe("defineTool", () => {
     expect(first).toEqual({ ok: true, value: 4 });
     expect(second).toEqual({ ok: true, value: 6 });
     expect(tool.description).toBe("Double");
-    expect(catalog.describe("double")?.inputSchema).toEqual({ type: "number" });
+    expect(tool.inputSchema).toEqual({ type: "number" });
     expect(exports).toBe(1);
     expect(validations).toBe(2);
   });

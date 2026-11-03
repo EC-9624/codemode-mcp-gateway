@@ -1,0 +1,60 @@
+{
+  "kind": "native-harness-preparation-not-model-accuracy",
+  "controls": {
+    "algorithms": ["gateway-frozen", "opencode-style", "pi-style"],
+    "track": "text",
+    "corpus": "mixed",
+    "targetTools": 155,
+    "namespaces": ["git", "github", "maps", "slack"],
+    "maxCalls": 8,
+    "modelStepCeiling": 10,
+    "repeats": 1,
+    "protocol": "native MCP tools, not textual actions",
+    "targetExecutionAvailable": false,
+    "nativeHelpers": ["search", "inspect", "submit_selection"]
+  },
+  "hashes": {
+    "fresh": "99f4cafd8eac5137cbc95750275151320220c0ae029b1e088fcb834a72de28b8",
+    "previous": "826efbdd87c2c6556c13c867cec84f899fa0d4bc3daef62116fcf838c32f0c2d",
+    "rankers": "afc91339d2a6a3d56aa6351ff95dd6443769b07d1286840113956d6daebc84ff",
+    "gateway": "6867328f48f2d540142d58b53d37e79e2f7c8f738d49e19e2296c300488a6f76",
+    "tasks": "347496ed3f116f1cfa44b98d4a4e4079d59c546c857a7f3e7d95d7805373c526",
+    "engine": "c2db0aaa3ae153a03d426824cf2432b4e5510924e8283d8c4448d5a74ab37e00",
+    "driver": "8fafaf400a3dbc8abb1f3836212bee299da977959c2883e13f221d1a744e2d1d",
+    "server": "f8dd43f4d4bf471e49dcc92094cae2e3551de385450c2c85876c5107da3b76bc",
+    "runner": "702d3bbc318b960cb373065672b0f6bf76b564ec370a554a6f505fa0017cd52b"
+  },
+  "nativeContracts": {
+    "mixed": 22,
+    "fresh": 22,
+    "actualMcpRoundTrips": true,
+    "naturalStdioEofExit": true,
+    "modelCalls": 0,
+    "targetExecutions": 0
+  },
+  "servicePreflight": {
+    "opencode": "2.2.5",
+    "helperMcp": "connected",
+    "allowedNativeHelpers": 3,
+    "modelSessionsCreated": 0,
+    "modelCalls": 0,
+    "targetExecutions": 0
+  },
+  "packageTests": {
+    "codemode": 655,
+    "mcp": 75,
+    "gateway": 445,
+    "failures": 0
+  },
+  "plan": {
+    "trials": 18,
+    "requiredReservedModelSteps": 180,
+    "modelRunAuthorized": false,
+    "previousBudgetReused": false
+  },
+  "blockers": [
+    "Root check stops at pre-existing repository-wide lint failures after build/typecheck.",
+    "Whole-repository formatting still includes pre-existing unfinished scheduling files."
+  ],
+  "note": "No native-model discovery accuracy result exists. Public archived Maps/Slack metadata and authored requests are not real-user or guaranteed unseen-model evidence."
+}

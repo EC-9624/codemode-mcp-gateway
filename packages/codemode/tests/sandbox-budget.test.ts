@@ -1,10 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  createDiscoveryTools,
-  CodeExecutor,
-  ToolCatalog,
-  ToolResult,
-} from "@codemode-mcp-gateway/codemode";
+import { CodeExecutor, ToolResult } from "@codemode-mcp-gateway/codemode";
 
 describe("CodeExecutor call budget", () => {
   test("preserves admission failure triggered by guest error conversion", async () => {
@@ -150,32 +145,6 @@ describe("CodeExecutor call budget", () => {
     ]);
   });
 
-  test("counts discovery calls in the same budget as other tools", async () => {
-    let calls = 0;
-
-    const catalog = ToolCatalog.create({
-      read: { description: "Read data", execute: () => ToolResult.success(++calls) },
-    });
-
-    const discovery = createDiscoveryTools(catalog);
-
-    const report = await new CodeExecutor({
-      tools: {
-        ...catalog.tools,
-        ...discovery,
-      },
-      maxToolCalls: 1,
-    }).execute('await tools.searchTools({ query: "read" }); return await tools.read();');
-
-    expect(report.result).toMatchObject({
-      ok: false,
-      error: { kind: "limit", resource: "tool-calls" },
-    });
-    expect(report.calls).toHaveLength(1);
-    expect(report.calls[0]?.name).toBe("searchTools");
-    expect(calls).toBe(0);
-  });
-
   test("keeps completed call summaries and interrupts dispatched pending calls on exhaustion", async () => {
     const late = Promise.withResolvers<ToolResult>();
     using cleanup = new DisposableStack();
@@ -234,6 +203,7 @@ describe("concurrent tool calls", () => {
           calls++;
           active++;
           peak = Math.max(peak, active);
+
           if (calls === 10) started.resolve();
 
           await release.promise;

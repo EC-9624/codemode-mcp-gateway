@@ -7,12 +7,53 @@ import {
 import {
   ToolResult,
   validateTool,
-  ToolCatalog,
   SandboxLimits,
   type ToolDefinition,
+  type SandboxTool,
 } from "@codemode-mcp-gateway/codemode";
 import { compileToolSchema } from "./schema.ts";
-import { type McpCatalogOptions } from "./types.ts";
+import { type McpCatalogOptions, type ToolDescription } from "./types.ts";
+import { createToolSearch } from "./search.ts";
+
+export type ToolCatalog = {
+  readonly tools: Readonly<Record<string, SandboxTool>>;
+  /** Exact names first, then BM25 over advertised names, descriptions, and schema text; stable ties. */
+  search(query: string): ToolDescription[];
+  /** Exact-name lookup without invoking a tool. */
+  describe(name: string): ToolDescription | undefined;
+};
+
+export const ToolCatalog = {
+  /**
+   * Snapshot bindings and searchable metadata for any tool set, without server-specific rules.
+   * Schema objects remain caller-owned, read-only references; search text is indexed once.
+   */
+  create(definitions: Readonly<Record<string, ToolDefinition>>): ToolCatalog {
+    const entries = Object.entries(definitions);
+
+    const tools = Object.freeze(
+      Object.fromEntries(entries.map(([name, tool]) => [name, tool.execute])),
+    );
+
+    const descriptions = new Map(
+      entries.map(([name, tool]) => {
+        const metadata = { name, description: tool.description };
+
+        if (tool.inputSchema === undefined) return [name, Object.freeze(metadata)] as const;
+
+        return [name, Object.freeze({ ...metadata, inputSchema: tool.inputSchema })] as const;
+      }),
+    );
+
+    return {
+      tools,
+      search: createToolSearch(descriptions.values()),
+      describe(name) {
+        return descriptions.get(name);
+      },
+    };
+  },
+};
 
 const MAX_TIMEOUT_MS = SandboxLimits.timeoutMs.maximum;
 
@@ -31,6 +72,7 @@ export async function createMcpCatalog(
   options: McpCatalogOptions = {},
 ): Promise<ToolCatalog> {
   const timeoutMs = options.timeoutMs ?? 15_000;
+
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_TIMEOUT_MS) {
     throw new RangeError(`timeoutMs must be an integer from 1 to ${MAX_TIMEOUT_MS}.`);
   }
@@ -38,6 +80,7 @@ export async function createMcpCatalog(
   const signal = options.signal;
   signal?.throwIfAborted();
   const capabilities = client.getServerCapabilities();
+
   if (client.transport === undefined || capabilities === undefined) {
     throw new Error("Connect the MCP client before discovering tools.");
   }
@@ -49,6 +92,7 @@ export async function createMcpCatalog(
   const abort = () => controller.abort(signal?.reason);
   cleanup.defer(() => signal?.removeEventListener("abort", abort));
   signal?.addEventListener("abort", abort, { once: true });
+
   if (signal?.aborted) abort();
 
   const expiresAt = performance.now() + timeoutMs;
@@ -69,6 +113,7 @@ export async function createMcpCatalog(
 
   controller.signal.throwIfAborted();
   const names = new Set<string>();
+
   for (const tool of listing.tools) {
     if (names.has(tool.name)) {
       throw new Error(`MCP tool discovery returned duplicate name ${JSON.stringify(tool.name)}.`);
@@ -97,6 +142,7 @@ function createMcpTool(
   onResponse: McpCatalogOptions["onToolResponse"],
 ): ToolDefinition {
   const compiled = compileToolSchema(tool.inputSchema);
+
   if (!compiled.ok) {
     throw new Error(
       `Invalid input schema for tool ${JSON.stringify(tool.name)}: ${compiled.message}`,
@@ -111,6 +157,7 @@ function createMcpTool(
       if (!isArguments(args)) throw new Error("MCP argument normalization failed.");
 
       let response: CallToolResult;
+
       try {
         response = await client.callTool(
           { name: tool.name, arguments: args },

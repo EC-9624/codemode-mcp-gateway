@@ -3,17 +3,18 @@ import { cpus, release } from "node:os";
 import { fileURLToPath } from "node:url";
 import { Client, InMemoryTransport, SdkError, SdkErrorCode } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
-import { createMcpCatalog, createCodemodeServer } from "@codemode-mcp-gateway/mcp";
 import {
-  CodeExecutor,
+  createMcpCatalog,
+  createCodemodeServer,
   createDiscoveryTools,
-  type ExecutionReport,
-} from "@codemode-mcp-gateway/codemode";
+} from "@codemode-mcp-gateway/mcp";
+import { CodeExecutor, type ExecutionReport } from "@codemode-mcp-gateway/codemode";
 import { responseText } from "../packages/gateway/examples/output.ts";
 import { z } from "zod";
 import { observeWorkers } from "./reliability-workers.ts";
 
 const args = process.argv.slice(2);
+
 if (args.some((arg) => arg !== "--smoke" && arg !== "--child")) {
   throw new Error("Usage: bun run baseline:reliability [--smoke]");
 }
@@ -49,6 +50,7 @@ async function main() {
     );
 
     const started = performance.now();
+
     try {
       const code = await child.exited;
       console.log(
@@ -65,6 +67,7 @@ async function main() {
       strictEqual(child.signalCode, null);
     } finally {
       clearTimeout(watchdog);
+
       if (child.exitCode === null) child.kill("SIGKILL");
     }
   }
@@ -183,6 +186,7 @@ async function measure() {
       { inputSchema: z.object({ id: z.string() }) },
       async ({ id }, { mcpReq }) => {
         const gate = waits.get(id);
+
         if (gate === undefined) throw new Error(`Unknown diagnostic gate ${id}`);
 
         upstreamCounts.wait++;
@@ -192,15 +196,19 @@ async function measure() {
         const abort = () => {
           upstreamCounts.aborted++;
           gate.aborted.resolve();
+
           if (gate.cooperative) gate.release.resolve();
         };
 
         mcpReq.signal.addEventListener("abort", abort, { once: true });
+
         if (mcpReq.signal.aborted) abort();
 
         gate.started.resolve();
+
         try {
           await gate.release.promise;
+
           if (mcpReq.signal.aborted && !gate.cooperative) upstreamCounts.lateReturns++;
 
           return { content: [], structuredContent: { id } };
@@ -234,6 +242,7 @@ async function measure() {
   const server = createCodemodeServer({
     execute: async (code, options) => {
       const report = await executor.execute(code, options);
+
       if (!options.signal.aborted) reports.set(code, report);
 
       return report;
@@ -306,6 +315,7 @@ async function measure() {
     counts.peakRequests = Math.max(counts.peakRequests, activeRequests);
     const start = performance.now();
     code += `\n// diagnostic request ${counts.attempted}`;
+
     try {
       const response = await agent.callTool({ name: "execute", arguments: { code } });
       const report = reportSchema.parse(reports.get(code));
@@ -323,6 +333,7 @@ async function measure() {
         names.map((_, index) => index + 1),
       );
       strictEqual(response.isError, failure === undefined ? undefined : true);
+
       if (failure === undefined) {
         deepStrictEqual(report.result, { ok: true, value: expected });
         strictEqual(
@@ -334,6 +345,7 @@ async function measure() {
       } else {
         ok(!report.result.ok);
         strictEqual(report.result.error.kind, failure);
+
         if (failure === "limit") {
           strictEqual(report.result.error.resource, "executions");
           strictEqual(report.result.error.maximum, 4);
@@ -423,6 +435,7 @@ async function measure() {
     await workers.drained();
     counts.cancelled++;
     activeRequests--;
+
     if (!cooperative) strictEqual(upstreamCounts.active, 1);
 
     // Prove recovery while the uncooperative callback still has not returned.
@@ -522,9 +535,11 @@ async function measure() {
         const observed = workers.counts.observed;
         await request("capacity-rejected", "return 42;", undefined, [], "limit");
         strictEqual(workers.counts.observed, observed);
+
         for (const { gate } of held) gate.release.resolve();
 
         await Promise.all(held.map(({ completion }) => completion));
+
         for (const { id } of held) waits.delete(id);
 
         await data("after-capacity");

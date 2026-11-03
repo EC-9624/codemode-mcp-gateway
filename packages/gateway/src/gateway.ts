@@ -1,13 +1,12 @@
 import {
   CodeExecutor,
-  ToolCatalog,
   type ExecuteOptions,
   type SandboxTool,
   type ToolDefinition,
   type ToolException,
   type ToolContext,
 } from "@codemode-mcp-gateway/codemode";
-import { createCodemodeServer } from "@codemode-mcp-gateway/mcp";
+import { createCodemodeServer, ToolCatalog } from "@codemode-mcp-gateway/mcp";
 import { type McpServer } from "@modelcontextprotocol/server";
 import { type Configuration } from "./config.ts";
 import { Upstream, type ConnectionSnapshot } from "./upstream/upstream.ts";
@@ -116,6 +115,7 @@ export class Gateway implements AsyncDisposable {
       servers: this.status(),
     }));
     options.signal?.addEventListener("abort", this.abort, { once: true });
+
     if (options.signal?.aborted) this.abort();
   }
 
@@ -142,8 +142,10 @@ export class Gateway implements AsyncDisposable {
   /** Read current metadata without connecting, refreshing discovery, or executing tools. */
   listTools(): ToolList {
     const tools: ToolList["tools"] = [];
+
     for (const upstream of this.upstreams) {
       const connection = upstream.snapshot();
+
       if (connection === undefined) continue;
 
       for (const [name, definition] of toolDefinitions(connection.catalog))
@@ -189,6 +191,7 @@ export class Gateway implements AsyncDisposable {
             name: "gw.output.save_failed",
             attributes: { ...session, "error.type": "output_storage" },
           });
+
           if (this.options.logger === undefined || server.server.onerror !== reportProtocolError)
             server.server.onerror?.(error);
         }),
@@ -235,6 +238,7 @@ export class Gateway implements AsyncDisposable {
     if (this.shutdown.signal.aborted) return;
 
     const results = await Promise.allSettled(this.upstreams.map((upstream) => upstream.start()));
+
     for (const result of results) {
       if (result.status === "rejected") {
         this.fail(result.reason);
@@ -260,6 +264,7 @@ export class Gateway implements AsyncDisposable {
 
   private async recover() {
     const results = await Promise.allSettled(this.upstreams.map((upstream) => upstream.recover()));
+
     for (const result of results) if (result.status === "rejected") throw result.reason;
   }
 
@@ -269,11 +274,14 @@ export class Gateway implements AsyncDisposable {
     const definitions: Array<[string, ToolDefinition]> = [];
     const connections: ConnectionSnapshot[] = [];
     const owners = new Map<string, Upstream>();
+
     for (const upstream of this.upstreams) {
       const connection = upstream.snapshot();
+
       if (connection === undefined) continue;
 
       connections.push(connection);
+
       for (const [name, definition] of toolDefinitions(connection.catalog)) {
         definitions.push([`${upstream.name}.${name}`, definition]);
         owners.set(`${upstream.name}.${name}`, upstream);
@@ -308,6 +316,7 @@ export class Gateway implements AsyncDisposable {
         : Object.fromEntries(
             Object.entries(snapshot.tools).map(([name, tool]) => {
               const owner = snapshot.owners.get(name);
+
               if (owner === undefined) return [name, tool] as const;
 
               return [
@@ -365,11 +374,13 @@ export class Gateway implements AsyncDisposable {
   private async dispose() {
     this.shutdown.abort();
     this.options.signal?.removeEventListener("abort", this.abort);
+
     if (this.timer !== undefined) clearInterval(this.timer);
 
     const errors: unknown[] = [];
     // Drain execution and presentation before retiring connections or deleting session output.
     const results = await Promise.allSettled([...this.servers].map((server) => server.close()));
+
     for (const result of results) if (result.status === "rejected") errors.push(result.reason);
 
     const attempts = await Promise.allSettled([
@@ -380,6 +391,7 @@ export class Gateway implements AsyncDisposable {
     for (const result of attempts) if (result.status === "rejected") errors.push(result.reason);
 
     await Promise.all(this.upstreams.map((upstream) => upstream.close()));
+
     if (this.fatal !== undefined) errors.push(this.fatal.cause);
 
     if (errors.length > 0) throw new AggregateError(errors, "Gateway cleanup failed.");

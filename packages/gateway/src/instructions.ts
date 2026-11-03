@@ -2,8 +2,9 @@
 export const executionInstructions = `Run JavaScript that discovers and calls tools, combines their results, and returns useful JSON. The tools and discovery helpers below are available only inside execute; tools from the caller's other tool catalogs are not available here.
 
 ## Workflow
-1. Discover by intent and key nouns, for example: \`return await tools.searchTools({ query: "records" });\`
+1. Discover with capability keywords and key nouns, for example: \`return await tools.searchTools({ query: "records" });\`
    Returns { tools, total, nextOffset }: five ranked name/description previews by default. Use limit and offset to paginate; nextOffset is null at the end.
+   Search uses BM25 over advertised names, descriptions, and schema text. Refine with alternate keywords when results miss; ranking does not verify capabilities.
 2. Inspect a match with \`await tools.describeTool({ name })\` for its full description and inputSchema. Use exact discovered names and arguments matching the schema; do not invent or normalize names.
 3. Tool names are qualified as "server.original-name". Call with \`await tools[name](args)\`, using the complete name as one key. Upstream tools return { content, structuredContent?, isError? }; check isError before treating a resolved response as success. Rejected calls can be handled with try/catch.
 4. Await every call whose result or completion matters. Use Promise.allSettled for independent calls and inspect each outcome. Filter large results in code and explicitly return the JSON value the caller needs.

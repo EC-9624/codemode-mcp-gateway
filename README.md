@@ -338,11 +338,11 @@ See [limits and boundaries](packages/codemode/README.md#limits-and-boundaries) a
 
 ## Packages
 
-| Package                                                         | Purpose                                                                 |
-| --------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| [`@codemode-mcp-gateway/codemode`](packages/codemode/README.md) | Execute JavaScript with host tools, without an MCP dependency           |
-| [`@codemode-mcp-gateway/mcp`](packages/mcp/README.md)           | Adapt MCP clients and expose executors as MCP servers                   |
-| [`codemode-mcp-gateway`](packages/gateway/README.md)            | Upstream connections, discovery, configuration, OAuth, and the `gw` CLI |
+| Package                                                         | Purpose                                                              |
+| --------------------------------------------------------------- | -------------------------------------------------------------------- |
+| [`@codemode-mcp-gateway/codemode`](packages/codemode/README.md) | Execute JavaScript with host tools, without an MCP dependency        |
+| [`@codemode-mcp-gateway/mcp`](packages/mcp/README.md)           | MCP adapters, catalogs, generic BM25 search and schema discovery     |
+| [`codemode-mcp-gateway`](packages/gateway/README.md)            | Upstream connections, catalog composition, configuration, OAuth, CLI |
 
 All three currently support Bun only. Package names are provisional and unpublished.
 

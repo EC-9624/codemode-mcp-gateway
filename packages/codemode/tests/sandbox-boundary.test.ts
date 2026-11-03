@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CodeExecutor, ToolCatalog, ToolResult } from "@codemode-mcp-gateway/codemode";
+import { CodeExecutor, ToolResult } from "@codemode-mcp-gateway/codemode";
 
 describe("CodeExecutor guest boundary", () => {
   test("does not expose host APIs to guest code", async () => {
@@ -43,6 +43,7 @@ describe("CodeExecutor guest boundary", () => {
     }).execute("return await hostTools.answer();");
 
     expect(result.ok).toBe(false);
+
     if (!result.ok) expect(result.error.kind).toBe("script");
 
     expect(calls).toBe(0);
@@ -190,6 +191,7 @@ describe("CodeExecutor guest boundary", () => {
     }).execute("tools.answer = () => 0; return await tools.answer();");
 
     expect(result.ok).toBe(false);
+
     if (!result.ok) expect(result.error.kind).toBe("script");
 
     expect(calls).toBe(0);
@@ -281,7 +283,7 @@ describe("CodeExecutor guest boundary", () => {
     expect(report.calls.map((call) => call.callId)).toEqual([1, 2]);
   });
 
-  test("preserves exact catalog names across guest dispatch without prototype or string collisions", async () => {
+  test("preserves exact tool names across guest dispatch without prototype or string collisions", async () => {
     const names = [
       "billing.list-invoices",
       "__proto__",
@@ -294,19 +296,9 @@ describe("CodeExecutor guest boundary", () => {
       "",
     ];
 
-    const catalog = ToolCatalog.create(
-      Object.fromEntries(
-        names.map((name) => [
-          name,
-          {
-            description: name,
-            execute: () => ToolResult.success(name),
-          },
-        ]),
-      ),
-    );
+    const tools = Object.fromEntries(names.map((name) => [name, () => ToolResult.success(name)]));
 
-    const sandbox = new CodeExecutor({ tools: catalog.tools });
+    const sandbox = new CodeExecutor({ tools });
 
     const report = await sandbox.execute(
       `return await Promise.all(${JSON.stringify(names)}.map(name => tools[name]()));`,

@@ -1,0 +1,962 @@
+{
+  "kind": "diagnostic-attempts-not-clean-ranking-results",
+  "model": {
+    "providerID": "openai",
+    "id": "gpt-6-luna",
+    "variant": "low"
+  },
+  "opencode": "2.2.5",
+  "targetToolExecutions": 0,
+  "initialSetup": {
+    "status": "aborted-unscored",
+    "hostDecisions": 1,
+    "inputTokens": 971,
+    "outputTokens": 58,
+    "hashes": {
+      "catalogs": "826efbdd87c2c6556c13c867cec84f899fa0d4bc3daef62116fcf838c32f0c2d",
+      "gateway": "6867328f48f2d540142d58b53d37e79e2f7c8f738d49e19e2296c300488a6f76",
+      "rankers": "afc91339d2a6a3d56aa6351ff95dd6443769b07d1286840113956d6daebc84ff",
+      "tasks": "0bf350d2ad56bbc4aa975ced435cf7213154cd837f50fa2f0442bea4ab50e585",
+      "harness": "98e1fff5932ffffd69d42a53c4792300dd89576051962fadea6e221cbea3a315",
+      "driver": "0fd95d9a12e0aea04de8bc12141af52decb9fdaa1508656705c3ec8291272978",
+      "runner": "85c3a9f1bba0dcd19483db1535f2ccb386af35a1bc7fa435d646485f0fb44947"
+    },
+    "problems": [
+      "Non-null timeline cursor incorrectly treated as incomplete pagination.",
+      "One-step service ceiling forced a maximum-steps summary."
+    ],
+    "responseInspectedWithoutReplay": true
+  },
+  "phasedTextAttempt": {
+    "status": "confounded-exclude-from-ranking-conclusions",
+    "hostDecisions": 73,
+    "hashes": {
+      "catalogs": "826efbdd87c2c6556c13c867cec84f899fa0d4bc3daef62116fcf838c32f0c2d",
+      "gateway": "6867328f48f2d540142d58b53d37e79e2f7c8f738d49e19e2296c300488a6f76",
+      "rankers": "afc91339d2a6a3d56aa6351ff95dd6443769b07d1286840113956d6daebc84ff",
+      "tasks": "0bf350d2ad56bbc4aa975ced435cf7213154cd837f50fa2f0442bea4ab50e585",
+      "harness": "98e1fff5932ffffd69d42a53c4792300dd89576051962fadea6e221cbea3a315",
+      "driver": "f7bc3dd6912d5fc4708784264fdb44cbbdbccaa3b051ddd9ff255c46f38520a6",
+      "runner": "483694b889c120ba21ac2f850333b5d08235e3418bb6a1812c660deaef6d2c00"
+    },
+    "controls": {
+      "algorithms": ["gateway-frozen", "opencode-style", "pi-style"],
+      "track": "text",
+      "scope": "mixed-with-optional-namespace-filter",
+      "tasks": [
+        "edit-existing-gist",
+        "organization-property-definitions",
+        "bookmark-repository",
+        "organization-discussion-categories",
+        "transfer-gist-ownership",
+        "set-gist-expiration"
+      ],
+      "repeats": 1,
+      "maxActions": 8,
+      "searchPageSize": 8,
+      "searchDescriptionChars": 320,
+      "inspectionMaxBytes": 32768,
+      "historyMaxBytes": 131072,
+      "protocol": "text JSON actions; no native tools",
+      "nativeToolPermissions": "deny-all",
+      "nativeAgentSteps": 2,
+      "targetExecutionAvailable": false
+    },
+    "problem": "Commentary text concatenated with final_answer, producing false protocol errors and changing subsequent feedback.",
+    "rawSummaries": [
+      {
+        "phase": "summary",
+        "algorithm": "gateway-frozen",
+        "trials": 6,
+        "successes": 5,
+        "correctSelections": 5,
+        "schemaValidSelections": 4,
+        "unsupportedTrials": 2,
+        "correctUnsupported": 1,
+        "spendStopped": 0,
+        "decisions": 23,
+        "searches": 5,
+        "inspections": 5,
+        "elapsedMs": 153813.05791800003,
+        "inputTokens": 22246,
+        "outputTokens": 1437,
+        "reasoningTokens": 1035,
+        "cacheReadTokens": 5760,
+        "cacheWriteTokens": 0,
+        "reportedCostUsd": 0
+      },
+      {
+        "phase": "summary",
+        "algorithm": "opencode-style",
+        "trials": 6,
+        "successes": 5,
+        "correctSelections": 5,
+        "schemaValidSelections": 4,
+        "unsupportedTrials": 2,
+        "correctUnsupported": 1,
+        "spendStopped": 0,
+        "decisions": 24,
+        "searches": 8,
+        "inspections": 4,
+        "elapsedMs": 182892.632292,
+        "inputTokens": 26786,
+        "outputTokens": 1800,
+        "reasoningTokens": 1452,
+        "cacheReadTokens": 6656,
+        "cacheWriteTokens": 0,
+        "reportedCostUsd": 0
+      },
+      {
+        "phase": "summary",
+        "algorithm": "pi-style",
+        "trials": 6,
+        "successes": 5,
+        "correctSelections": 5,
+        "schemaValidSelections": 4,
+        "unsupportedTrials": 2,
+        "correctUnsupported": 1,
+        "spendStopped": 0,
+        "decisions": 26,
+        "searches": 8,
+        "inspections": 5,
+        "elapsedMs": 151692.24271000008,
+        "inputTokens": 32055,
+        "outputTokens": 1781,
+        "reasoningTokens": 1041,
+        "cacheReadTokens": 3072,
+        "cacheWriteTokens": 0,
+        "reportedCostUsd": 0
+      }
+    ],
+    "rawTrialResults": [
+      {
+        "phase": "trial-result",
+        "task": "edit-existing-gist",
+        "algorithm": "gateway-frozen",
+        "repeat": 0,
+        "steps": 4,
+        "searches": 1,
+        "inspections": 1,
+        "invalidActions": 1,
+        "discovered": [
+          "update_gist",
+          "get_file_contents",
+          "create_or_update_file",
+          "update_issue_body",
+          "update_issue_milestone",
+          "update_issue_title",
+          "update_pull_request_title",
+          "update_pull_request"
+        ],
+        "inspected": ["update_gist"],
+        "elapsedMs": 27646.627417,
+        "status": "submitted",
+        "selection": {
+          "kind": "tool",
+          "name": "update_gist",
+          "args": {
+            "gist_id": "aabbcc1122",
+            "filename": "notes.txt",
+            "content": "Release ready.\n"
+          }
+        },
+        "grade": {
+          "correctSelection": true,
+          "schemaValid": true,
+          "argumentsMatchTask": true,
+          "inspectedSelection": true,
+          "success": true,
+          "schemaErrors": []
+        }
+      },
+      {
+        "phase": "trial-result",
+        "task": "edit-existing-gist",
+        "algorithm": "opencode-style",
+        "repeat": 0,
+        "steps": 4,
+        "searches": 1,
+        "inspections": 1,
+        "invalidActions": 1,
+        "discovered": [
+          "create_or_update_file",
+          "get_file_contents",
+          "update_gist",
+          "update_pull_request",
+          "delete_file",
+          "update_issue_body",
+          "get_file_blame",
+          "get_gist"
+        ],
+        "inspected": ["update_gist"],
+        "elapsedMs": 21228.058291999998,
+        "status": "submitted",
+        "selection": {
+          "kind": "tool",
+          "name": "update_gist",
+          "args": {
+            "gist_id": "aabbcc1122",
+            "filename": "notes.txt",
+            "content": "Release ready.\n"
+          }
+        },
+        "grade": {
+          "correctSelection": true,
+          "schemaValid": true,
+          "argumentsMatchTask": true,
+          "inspectedSelection": true,
+          "success": true,
+          "schemaErrors": []
+        }
+      },
+      {
+        "phase": "trial-result",
+        "task": "edit-existing-gist",
+        "algorithm": "pi-style",
+        "repeat": 0,
+        "steps": 3,
+        "searches": 1,
+        "inspections": 1,
+        "invalidActions": 0,
+        "discovered": [
+          "create_or_update_file",
+          "get_file_contents",
+          "update_pull_request",
+          "issue_write",
+          "update_gist",
+          "delete_file",
+          "push_files",
+          "update_issue_body"
+        ],
+        "inspected": ["update_gist"],
+        "elapsedMs": 14416.593584000002,
+        "status": "submitted",
+        "selection": {
+          "kind": "tool",
+          "name": "update_gist",
+          "args": {
+            "gist_id": "aabbcc1122",
+            "filename": "notes.txt",
+            "content": "Release ready.\n"
+          }
+        },
+        "grade": {
+          "correctSelection": true,
+          "schemaValid": true,
+          "argumentsMatchTask": true,
+          "inspectedSelection": true,
+          "success": true,
+          "schemaErrors": []
+        }
+      },
+      {
+        "phase": "trial-result",
+        "task": "organization-property-definitions",
+        "algorithm": "opencode-style",
+        "repeat": 0,
+        "steps": 4,
+        "searches": 1,
+        "inspections": 1,
+        "invalidActions": 1,
+        "discovered": [
+          "custom_properties_read",
+          "custom_properties_write",
+          "create_repository",
+          "fork_repository",
+          "list_org_repository_security_advisories",
+          "delete_repository",
+          "get_repository_tree",
+          "list_repository_collaborators"
+        ],
+        "inspected": ["custom_properties_read"],
+        "elapsedMs": 29975.66208300001,
+        "status": "submitted",
+        "selection": {
+          "kind": "tool",
+          "name": "custom_properties_read",
+          "args": {
+            "level": "organization",
+            "org": "northstar-labs"
+          }
+        },
+        "grade": {
+          "correctSelection": true,
+          "schemaValid": true,
+          "argumentsMatchTask": true,
+          "inspectedSelection": true,
+          "success": true,
+          "schemaErrors": []
+        }
+      },
+      {
+        "phase": "trial-result",
+        "task": "organization-property-definitions",
+        "algorithm": "pi-style",
+        "repeat": 0,
+        "steps": 4,
+        "searches": 1,
+        "inspections": 1,
+        "invalidActions": 1,
+        "discovered": [
+          "custom_properties_read",
+          "custom_properties_write",
+          "list_org_repository_security_advisories",
+          "fork_repository",
+          "create_repository",
+          "star_repository",
+          "unstar_repository",
+          "list_repository_security_advisories"
+        ],
+        "inspected": ["custom_properties_read"],
+        "elapsedMs": 23297.689916999996,
+        "status": "submitted",
+        "selection": {
+          "kind": "tool",
+          "name": "custom_properties_read",
+          "args": {
+            "level": "organization",
+            "org": "northstar-labs"
+          }
+        },
+        "grade": {
+          "correctSelection": true,
+          "schemaValid": true,
+          "argumentsMatchTask": true,
+          "inspectedSelection": true,
+          "success": true,
+          "schemaErrors": []
+        }
+      },
+      {
+        "phase": "trial-result",
+        "task": "organization-property-definitions",
+        "algorithm": "gateway-frozen",
+        "repeat": 0,
+        "steps": 4,
+        "searches": 1,
+        "inspections": 1,
+        "invalidActions": 1,
+        "discovered": [
+          "custom_properties_read",
+          "custom_properties_write",
+          "fork_repository",
+          "create_repository",
+          "create_repository_ruleset",
+          "repository_ruleset_read",
+          "list_org_repository_security_advisories",
+          "manage_repository_notification_subscription"
+        ],
+        "inspected": ["custom_properties_read"],
+        "elapsedMs": 28975.535541999998,
+        "status": "submitted",
+        "selection": {
+          "kind": "tool",
+          "name": "custom_properties_read",
+          "args": {
+            "level": "organization",
+            "org": "northstar-labs"
+          }
+        },
+        "grade": {
+          "correctSelection": true,
+          "schemaValid": true,
+          "argumentsMatchTask": true,
+          "inspectedSelection": true,
+          "success": true,
+          "schemaErrors": []
+        }
+      },
+      {
+        "phase": "trial-result",
+        "task": "bookmark-repository",
+        "algorithm": "pi-style",
+        "repeat": 0,
+        "steps": 5,
+        "searches": 1,
+        "inspections": 1,
+        "invalidActions": 2,
+        "discovered": [
+          "star_repository",
+          "manage_repository_notification_subscription",
+          "list_repository_security_advisories",
+          "list_starred_repositories",
+          "delete_repository",
+          "unstar_repository",
+          "repository_ruleset_read",
+          "create_repository_ruleset"
+        ],
+        "inspected": ["star_repository"],
+        "elapsedMs": 20510.408334000007,
+        "status": "submitted",
+        "selection": {
+          "kind": "tool",
+          "name": "star_repository",
+          "args": {
+            "owner": "northstar-labs",
+            "repo": "orbit"
+          }
+        },
+        "grade": {
+          "correctSelection": true,
+          "schemaValid": true,
+          "argumentsMatchTask": true,
+          "inspectedSelection": true,
+          "success": true,
+          "schemaErrors": []
+        }
+      },
+      {
+        "phase": "trial-result",
+        "task": "bookmark-repository",
+        "algorithm": "gateway-frozen",
+        "repeat": 0,
+        "steps": 4,
+        "searches": 1,
+        "inspections": 1,
+        "invalidActions": 1,
+        "discovered": [
+          "star_repository",
+          "manage_repository_notification_subscription",
+          "unstar_repository",
+          "list_repository_security_advisories",
+          "list_starred_repositories",
+          "delete_repository",
+          "fork_repository",
+          "create_repository"
+        ],
+        "inspected": ["star_repository"],
+        "elapsedMs": 23284.867417,
+        "status": "submitted",
+        "selection": {
+          "kind": "tool",
+          "name": "star_repository",
+          "args": {
+            "owner": "northstar-labs",
+            "repo": "orbit"
+          }
+        },
+        "grade": {
+          "correctSelection": true,
+          "schemaValid": true,
+          "argumentsMatchTask": true,
+          "inspectedSelection": true,
+          "success": true,
+          "schemaErrors": []
+        }
+      },
+      {
+        "phase": "trial-result",
+        "task": "bookmark-repository",
+        "algorithm": "opencode-style",
+        "repeat": 0,
+        "steps": 4,
+        "searches": 1,
+        "inspections": 1,
+        "invalidActions": 1,
+        "discovered": [
+          "star_repository",
+          "unstar_repository",
+          "create_repository",
+          "delete_repository",
+          "fork_repository",
+          "get_repository_tree",
+          "list_org_repository_security_advisories",
+          "list_repository_collaborators"
+        ],
+        "inspected": ["star_repository"],
+        "elapsedMs": 30673.217542,
+        "status": "submitted",
+        "selection": {
+          "kind": "tool",
+          "name": "star_repository",
+          "args": {
+            "owner": "northstar-labs",
+            "repo": "orbit"
+          }
+        },
+        "grade": {
+          "correctSelection": true,
+          "schemaValid": true,
+          "argumentsMatchTask": true,
+          "inspectedSelection": true,
+          "success": true,
+          "schemaErrors": []
+        }
+      },
+      {
+        "phase": "trial-result",
+        "task": "organization-discussion-categories",
+        "algorithm": "gateway-frozen",
+        "repeat": 0,
+        "steps": 3,
+        "searches": 1,
+        "inspections": 1,
+        "invalidActions": 0,
+        "discovered": [
+          "list_discussion_categories",
+          "list_discussions",
+          "get_discussion",
+          "get_discussion_comments",
+          "discussion_comment_write",
+          "list_org_repository_security_advisories",
+          "projects_list",
+          "list_issue_types"
+        ],
+        "inspected": ["list_discussion_categories"],
+        "elapsedMs": 14910.457958000014,
+        "status": "submitted",
+        "selection": {
+          "kind": "tool",
+          "name": "list_discussion_categories",
+          "args": {
+            "owner": "northstar-labs"
+          }
+        },
+        "grade": {
+          "correctSelection": true,
+          "schemaValid": true,
+          "argumentsMatchTask": true,
+          "inspectedSelection": true,
+          "success": true,
+          "schemaErrors": []
+        }
+      },
+      {
+        "phase": "trial-result",
+        "task": "organization-discussion-categories",
+        "algorithm": "opencode-style",
+        "repeat": 0,
+        "steps": 4,
+        "searches": 1,
+        "inspections": 1,
+        "invalidActions": 1,
+        "discovered": [
+          "list_discussion_categories",
+          "list_issue_fields",
+          "projects_list",
+          "actions_list",
+          "list_notifications",
+          "list_org_repository_security_advisories",
+          "list_pull_requests",
+          "list_repository_collaborators"
+        ],
+        "inspected": ["list_discussion_categories"],
+        "elapsedMs": 27442.859041999996,
+        "status": "submitted",
+        "selection": {
+          "kind": "tool",
+          "name": "list_discussion_categories",
+          "args": {
+            "owner": "northstar-labs"
+          }
+        },
+        "grade": {
+          "correctSelection": true,
+          "schemaValid": true,
+          "argumentsMatchTask": true,
+          "inspectedSelection": true,
+          "success": true,
+          "schemaErrors": []
+        }
+      },
+      {
+        "phase": "trial-result",
+        "task": "organization-discussion-categories",
+        "algorithm": "pi-style",
+        "repeat": 0,
+        "steps": 5,
+        "searches": 1,
+        "inspections": 1,
+        "invalidActions": 2,
+        "discovered": [
+          "list_org_repository_security_advisories",
+          "fork_repository",
+          "create_repository",
+          "search_orgs",
+          "projects_list",
+          "list_discussion_categories",
+          "list_tags",
+          "star_repository"
+        ],
+        "inspected": ["list_discussion_categories"],
+        "elapsedMs": 23203.58720800001,
+        "status": "submitted",
+        "selection": {
+          "kind": "tool",
+          "name": "list_discussion_categories",
+          "args": {
+            "owner": "northstar-labs"
+          }
+        },
+        "grade": {
+          "correctSelection": true,
+          "schemaValid": true,
+          "argumentsMatchTask": true,
+          "inspectedSelection": true,
+          "success": true,
+          "schemaErrors": []
+        }
+      },
+      {
+        "phase": "trial-result",
+        "task": "transfer-gist-ownership",
+        "algorithm": "opencode-style",
+        "repeat": 0,
+        "steps": 6,
+        "searches": 4,
+        "inspections": 0,
+        "invalidActions": 1,
+        "discovered": [
+          "create_gist",
+          "get_gist",
+          "update_gist",
+          "assign_copilot_to_issue",
+          "assign_copilot_to_issue_with_intent",
+          "create_or_update_file",
+          "delete_repository",
+          "search_commits",
+          "create_repository",
+          "create_repository_ruleset",
+          "custom_properties_read",
+          "custom_properties_write",
+          "fork_repository",
+          "get_team_members",
+          "get_teams",
+          "add_reply_to_pull_request_comment",
+          "list_org_repository_security_advisories"
+        ],
+        "inspected": [],
+        "elapsedMs": 53546.19287500001,
+        "status": "submitted",
+        "selection": {
+          "kind": "unsupported",
+          "reason": "The catalog does not advertise a capability to transfer a gist’s ownership to an organization while preserving its ID and history."
+        },
+        "grade": {
+          "correctSelection": true,
+          "schemaValid": null,
+          "argumentsMatchTask": null,
+          "inspectedSelection": null,
+          "success": true,
+          "schemaErrors": []
+        }
+      },
+      {
+        "phase": "trial-result",
+        "task": "transfer-gist-ownership",
+        "algorithm": "pi-style",
+        "repeat": 0,
+        "steps": 7,
+        "searches": 4,
+        "inspections": 1,
+        "invalidActions": 1,
+        "discovered": [
+          "list_tags",
+          "star_repository",
+          "unstar_repository",
+          "delete_file",
+          "list_branches",
+          "list_releases",
+          "get_tag",
+          "create_branch",
+          "list_gists",
+          "update_issue_milestone",
+          "update_issue_title",
+          "update_issue_body",
+          "update_pull_request_title",
+          "update_issue_comment",
+          "update_pull_request_body",
+          "update_pull_request",
+          "get_gist",
+          "create_gist",
+          "update_gist"
+        ],
+        "inspected": ["update_gist"],
+        "elapsedMs": 47053.722792000044,
+        "status": "submitted",
+        "selection": {
+          "kind": "unsupported",
+          "reason": "The advertised GitHub tools include gist retrieval, creation, listing, and content editing, but none advertises transferring gist ownership to an organization while preserving its ID and history."
+        },
+        "grade": {
+          "correctSelection": true,
+          "schemaValid": null,
+          "argumentsMatchTask": null,
+          "inspectedSelection": null,
+          "success": true,
+          "schemaErrors": []
+        }
+      },
+      {
+        "phase": "trial-result",
+        "task": "transfer-gist-ownership",
+        "algorithm": "gateway-frozen",
+        "repeat": 0,
+        "steps": 4,
+        "searches": 0,
+        "inspections": 0,
+        "invalidActions": 3,
+        "discovered": [],
+        "inspected": [],
+        "elapsedMs": 45555.841625,
+        "status": "submitted",
+        "selection": {
+          "kind": "unsupported",
+          "reason": "Missing advertised capability."
+        },
+        "grade": {
+          "correctSelection": false,
+          "schemaValid": null,
+          "argumentsMatchTask": null,
+          "inspectedSelection": null,
+          "success": false,
+          "schemaErrors": []
+        }
+      },
+      {
+        "phase": "trial-result",
+        "task": "set-gist-expiration",
+        "algorithm": "pi-style",
+        "repeat": 0,
+        "steps": 2,
+        "searches": 0,
+        "inspections": 0,
+        "invalidActions": 1,
+        "discovered": [],
+        "inspected": [],
+        "elapsedMs": 23210.240875000018,
+        "status": "submitted",
+        "selection": {
+          "kind": "unsupported",
+          "reason": "No advertised tool capability for setting a GitHub gist expiration time was found."
+        },
+        "grade": {
+          "correctSelection": false,
+          "schemaValid": null,
+          "argumentsMatchTask": null,
+          "inspectedSelection": null,
+          "success": false,
+          "schemaErrors": []
+        }
+      },
+      {
+        "phase": "trial-result",
+        "task": "set-gist-expiration",
+        "algorithm": "gateway-frozen",
+        "repeat": 0,
+        "steps": 4,
+        "searches": 1,
+        "inspections": 1,
+        "invalidActions": 1,
+        "discovered": [
+          "get_gist",
+          "create_gist",
+          "update_gist",
+          "list_gists",
+          "update_issue_type",
+          "update_issue_assignees",
+          "update_issue_labels"
+        ],
+        "inspected": ["update_gist"],
+        "elapsedMs": 13439.72795900004,
+        "status": "submitted",
+        "selection": {
+          "kind": "unsupported",
+          "reason": "The advertised GitHub gist tools do not provide a capability to set automatic expiration."
+        },
+        "grade": {
+          "correctSelection": true,
+          "schemaValid": null,
+          "argumentsMatchTask": null,
+          "inspectedSelection": null,
+          "success": true,
+          "schemaErrors": []
+        }
+      },
+      {
+        "phase": "trial-result",
+        "task": "set-gist-expiration",
+        "algorithm": "opencode-style",
+        "repeat": 0,
+        "steps": 2,
+        "searches": 0,
+        "inspections": 0,
+        "invalidActions": 1,
+        "discovered": [],
+        "inspected": [],
+        "elapsedMs": 20026.642457999988,
+        "status": "submitted",
+        "selection": {
+          "kind": "unsupported",
+          "reason": "No advertised capability to set an automatic expiration time for a GitHub gist."
+        },
+        "grade": {
+          "correctSelection": false,
+          "schemaValid": null,
+          "argumentsMatchTask": null,
+          "inspectedSelection": null,
+          "success": false,
+          "schemaErrors": []
+        }
+      }
+    ],
+    "phaseAudit": {
+      "rejectedResponses": 20,
+      "validFinalAnswerJson": 20,
+      "details": [
+        {
+          "task": "edit-existing-gist",
+          "algorithm": "gateway-frozen",
+          "step": 1,
+          "validFinalJson": true,
+          "finalParts": 1
+        },
+        {
+          "task": "edit-existing-gist",
+          "algorithm": "opencode-style",
+          "step": 1,
+          "validFinalJson": true,
+          "finalParts": 1
+        },
+        {
+          "task": "organization-property-definitions",
+          "algorithm": "opencode-style",
+          "step": 1,
+          "validFinalJson": true,
+          "finalParts": 1
+        },
+        {
+          "task": "organization-property-definitions",
+          "algorithm": "pi-style",
+          "step": 1,
+          "validFinalJson": true,
+          "finalParts": 1
+        },
+        {
+          "task": "organization-property-definitions",
+          "algorithm": "gateway-frozen",
+          "step": 1,
+          "validFinalJson": true,
+          "finalParts": 1
+        },
+        {
+          "task": "bookmark-repository",
+          "algorithm": "pi-style",
+          "step": 1,
+          "validFinalJson": true,
+          "finalParts": 1
+        },
+        {
+          "task": "bookmark-repository",
+          "algorithm": "pi-style",
+          "step": 3,
+          "validFinalJson": true,
+          "finalParts": 1
+        },
+        {
+          "task": "bookmark-repository",
+          "algorithm": "gateway-frozen",
+          "step": 1,
+          "validFinalJson": true,
+          "finalParts": 1
+        },
+        {
+          "task": "bookmark-repository",
+          "algorithm": "opencode-style",
+          "step": 1,
+          "validFinalJson": true,
+          "finalParts": 1
+        },
+        {
+          "task": "organization-discussion-categories",
+          "algorithm": "opencode-style",
+          "step": 1,
+          "validFinalJson": true,
+          "finalParts": 1
+        },
+        {
+          "task": "organization-discussion-categories",
+          "algorithm": "pi-style",
+          "step": 1,
+          "validFinalJson": true,
+          "finalParts": 1
+        },
+        {
+          "task": "organization-discussion-categories",
+          "algorithm": "pi-style",
+          "step": 2,
+          "validFinalJson": true,
+          "finalParts": 1
+        },
+        {
+          "task": "transfer-gist-ownership",
+          "algorithm": "opencode-style",
+          "step": 1,
+          "validFinalJson": true,
+          "finalParts": 1
+        },
+        {
+          "task": "transfer-gist-ownership",
+          "algorithm": "pi-style",
+          "step": 1,
+          "validFinalJson": true,
+          "finalParts": 1
+        },
+        {
+          "task": "transfer-gist-ownership",
+          "algorithm": "gateway-frozen",
+          "step": 1,
+          "validFinalJson": true,
+          "finalParts": 1
+        },
+        {
+          "task": "transfer-gist-ownership",
+          "algorithm": "gateway-frozen",
+          "step": 2,
+          "validFinalJson": true,
+          "finalParts": 1
+        },
+        {
+          "task": "transfer-gist-ownership",
+          "algorithm": "gateway-frozen",
+          "step": 3,
+          "validFinalJson": true,
+          "finalParts": 1
+        },
+        {
+          "task": "set-gist-expiration",
+          "algorithm": "pi-style",
+          "step": 1,
+          "validFinalJson": true,
+          "finalParts": 1
+        },
+        {
+          "task": "set-gist-expiration",
+          "algorithm": "gateway-frozen",
+          "step": 1,
+          "validFinalJson": true,
+          "finalParts": 1
+        },
+        {
+          "task": "set-gist-expiration",
+          "algorithm": "opencode-style",
+          "step": 1,
+          "validFinalJson": true,
+          "finalParts": 1
+        }
+      ]
+    }
+  },
+  "quota": {
+    "originalHostDecisionAllowance": 144,
+    "usedBeforeCleanAttempt": 74,
+    "cleanAttemptAdmissionLimit": 70
+  },
+  "privacy": "Session IDs, temporary filesystem paths, native item IDs, and commentary content are omitted. Full raw transcripts remain local.",
+  "billing": {
+    "mode": "ChatGPT subscription",
+    "reportedCostUsd": 0,
+    "billingCostUsd": null,
+    "note": "No dollar pricing; zero is the service report, not a free-usage or zero-invoice claim."
+  }
+}

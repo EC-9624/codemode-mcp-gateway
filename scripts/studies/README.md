@@ -13,5 +13,9 @@ installation, or acceptance-check dependencies. Measurements remain in
 - `wasm-memory-repro.ts`: the dependency-free
   [Bun 1.4.2 allocator reproduction](../../docs/archive/wasm-memory.md). It remains useful
   for comparing runtime versions but does not test gateway ownership or readiness.
+- [`search/`](search/README.md): superseded domain-specific synthetic evaluations
+  and text/native model-discovery experiments. Their evidence and approval gates
+  are retained, but only the performance benchmark and current-BM25 offline
+  relevance comparison remain on the normal search diagnostic surface.
 
 No historical measurement data was regenerated when these scripts were moved.
