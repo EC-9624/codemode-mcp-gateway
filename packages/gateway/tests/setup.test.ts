@@ -1,8 +1,10 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { chmod, lstat, mkdir, mkdtemp, readdir, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { main } from "../src/cli/main.ts";
+import { runSubprocess } from "./support/subprocess.ts";
 
 const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 const token = "synthetic-setup-persistent-token-0123456789";
@@ -29,7 +31,7 @@ test("stdio setup ignores invalid HTTP settings without reading or replacing the
   await files.saveToken("invalid-file-token");
   const original = await lstat(files.token);
 
-  const result = await files.run(["setup", "--transport", "stdio"], {
+  const result = await files.runProcess(["setup", "--transport", "stdio"], {
     GW_HTTP_TOKEN: "invalid-environment-token",
     XDG_STATE_HOME: "relative-state",
   });
@@ -51,7 +53,7 @@ test("explicit HTTP setup creates private gateway files without configuring MCP 
   await Bun.write(codex, "user-owned TOML\n");
   await Bun.write(claude, "user-owned JSON\n");
 
-  const result = await files.run(["setup", "--transport", "http"]);
+  const result = await files.runProcess(["setup", "--transport", "http"]);
   const saved = (await Bun.file(files.token).text()).trim();
 
   expect(result.code).toBe(0);
@@ -128,11 +130,11 @@ test("concurrent HTTP setup keeps one complete persistent token", async () => {
   await using files = await fixture();
 
   const results = await Promise.all([
-    files.run(["setup", "--transport", "http"]),
-    files.run(["setup", "--transport", "http"]),
+    files.runProcess(["setup", "--transport", "http"]),
+    files.runProcess(["setup", "--transport", "http"]),
   ]);
 
-  const shown = await files.run(["token", "show"]);
+  const shown = await files.runProcess(["token", "show"]);
 
   expect(results.map((result) => result.code)).toEqual([0, 0]);
   expect(shown.code).toBe(0);
@@ -154,8 +156,8 @@ test("token show explicitly reveals a stored credential without needing configur
 test("environment-managed setup does not create a second credential", async () => {
   await using files = await fixture();
 
-  const result = await files.run(["setup", "--transport", "http"], { GW_HTTP_TOKEN: token });
-  const shown = await files.run(["token", "show"], { GW_HTTP_TOKEN: token });
+  const result = await files.runProcess(["setup", "--transport", "http"], { GW_HTTP_TOKEN: token });
+  const shown = await files.runProcess(["token", "show"], { GW_HTTP_TOKEN: token });
 
   expect(result.code).toBe(0);
   expect(result.stdout).toContain("using GW_HTTP_TOKEN (not saved)");
@@ -222,7 +224,7 @@ test("HTTP setup refuses a symlinked token file without touching its target", as
   await mkdir(files.state, { recursive: true, mode: 0o700 });
   await symlink(target, files.token);
 
-  const result = await files.run(["setup", "--transport", "http"]);
+  const result = await files.runProcess(["setup", "--transport", "http"]);
 
   expect(result.code).toBe(1);
   expect(result.stderr).toContain("non-symlinked private file");
@@ -241,7 +243,7 @@ test.each([
     await files.saveToken(token);
     await chmod(files.state + suffix, mode);
 
-    const result = await files.run(["setup", "--transport", "http"]);
+    const result = await files.runProcess(["setup", "--transport", "http"]);
 
     expect(result.code).toBe(1);
     expect(result.stderr).toContain(message);
@@ -258,7 +260,7 @@ test("HTTP setup refuses a symlinked token directory without writing into it", a
   await mkdir(join(files.directory, "state"));
   await symlink(target, files.state);
 
-  const result = await files.run(["setup", "--transport", "http"]);
+  const result = await files.runProcess(["setup", "--transport", "http"]);
 
   expect(result.code).toBe(1);
   expect(result.stderr).toContain("not symlinked");
@@ -286,6 +288,21 @@ test("setup refuses a directory at the configuration path without replacing it",
   expect(result.stdout).toBe("");
   expect(result.stderr).toContain("configuration path must refer to a regular file");
   expect((await lstat(files.config)).isDirectory()).toBe(true);
+});
+
+test("HTTP setup refuses a directory at --config without creating a token file", async () => {
+  await using files = await fixture();
+  const obstructed = join(files.directory, "obstructed-config");
+  await mkdir(obstructed, { recursive: true });
+
+  const result = await files.run(["setup", "--transport", "http", "--config", obstructed]);
+
+  expect(result.code).toBe(1);
+  expect(result.stdout).toBe("");
+  expect(result.stderr).toContain("configuration path must refer to a regular file");
+  expect((await lstat(obstructed)).isDirectory()).toBe(true);
+  expect(await Bun.file(files.token).exists()).toBe(false);
+  expect(await readdir(files.directory)).not.toContain("state");
 });
 
 test("setup reports an obstructed configuration directory without claiming success", async () => {
@@ -347,11 +364,18 @@ async function fixture() {
       await Bun.write(tokenPath, value + "\n");
       await chmod(tokenPath, 0o600);
     },
-    async run(args: string[], environment: NodeJS.ProcessEnv = {}) {
-      const child = Bun.spawn([process.execPath, "--conditions=development", cli, ...args], {
+    run(args: readonly string[], environment: NodeJS.ProcessEnv = {}) {
+      return runMain(args, {
+        XDG_CONFIG_HOME: join(directory, "config"),
+        XDG_STATE_HOME: join(directory, "state"),
+        GW_HTTP_TOKEN: undefined,
+        ...environment,
+      });
+    },
+    runProcess(args: string[], environment: NodeJS.ProcessEnv = {}) {
+      return runSubprocess([process.execPath, "--conditions=development", cli, ...args], {
         cwd: directory,
-        env: {
-          ...process.env,
+        environment: {
           HOME: directory,
           XDG_CONFIG_HOME: join(directory, "config"),
           XDG_STATE_HOME: join(directory, "state"),
@@ -359,24 +383,74 @@ async function fixture() {
           PATH: "",
           ...environment,
         },
-        stdout: "pipe",
-        stderr: "pipe",
       });
-
-      const timeout = setTimeout(() => child.kill("SIGKILL"), 5_000);
-      try {
-        const [code, stdout, stderr] = await Promise.all([
-          child.exited,
-          new Response(child.stdout).text(),
-          new Response(child.stderr).text(),
-        ]);
-
-        return { code, stdout, stderr };
-      } finally {
-        clearTimeout(timeout);
-        if (child.exitCode === null) child.kill("SIGKILL");
-      }
     },
     [Symbol.asyncDispose]: () => rm(directory, { recursive: true, force: true }),
+  };
+}
+
+async function runMain(args: readonly string[], environment: NodeJS.ProcessEnv) {
+  using cleanup = new DisposableStack();
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+
+  cleanup.use(
+    spyOn(console, "log").mockImplementation((...values: unknown[]) => {
+      stdout.push(values.map(String).join(" ") + "\n");
+    }),
+  );
+  cleanup.use(
+    spyOn(console, "error").mockImplementation((...values: unknown[]) => {
+      stderr.push(values.map(String).join(" ") + "\n");
+    }),
+  );
+
+  const previous = new Map<string, string | undefined>();
+  for (const [key, value] of Object.entries(environment)) {
+    previous.set(key, process.env[key]);
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+
+  cleanup.defer(() => {
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  cleanup.use(withPipeStream(process.stdout));
+  cleanup.use(withPipeStream(process.stderr));
+
+  const code = await main(args);
+
+  return { code, stdout: stdout.join(""), stderr: stderr.join("") };
+}
+
+function withPipeStream(stream: NodeJS.WriteStream): Disposable {
+  const originalTty = Object.getOwnPropertyDescriptor(stream, "isTTY");
+  const originalColumns = Object.getOwnPropertyDescriptor(stream, "columns");
+
+  Object.defineProperty(stream, "isTTY", {
+    value: false,
+    configurable: true,
+    writable: true,
+    enumerable: true,
+  });
+  Object.defineProperty(stream, "columns", {
+    value: undefined,
+    configurable: true,
+    writable: true,
+    enumerable: true,
+  });
+
+  return {
+    [Symbol.dispose]() {
+      if (originalTty === undefined) Reflect.deleteProperty(stream, "isTTY");
+      else Object.defineProperty(stream, "isTTY", originalTty);
+
+      if (originalColumns === undefined) Reflect.deleteProperty(stream, "columns");
+      else Object.defineProperty(stream, "columns", originalColumns);
+    },
   };
 }

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { Configuration, Gateway, login, type CredentialStore } from "codemode-mcp-gateway";
@@ -68,6 +68,8 @@ describe("gateway connection and authorization recovery", () => {
 
     const recovered = Promise.withResolvers<void>();
     let connections = 0;
+    const now = Date.now();
+    using clock = spyOn(Date, "now").mockReturnValue(now);
 
     await using gateway = new Gateway(
       Configuration.parse({
@@ -108,7 +110,8 @@ describe("gateway connection and authorization recovery", () => {
     expect(failed.isError).toBe(true);
     expect(JSON.stringify(failed)).not.toContain("Private expired-session detail");
     expect(gateway.status()).toMatchObject([{ state: "failed", error: { kind: "connection" } }]);
-    await within(recovered.promise, 8000);
+    clock.mockReturnValue(now + 60_000);
+    await within(recovered.promise);
     expect(handshakes).toBe(2);
     expect(calls).toBe(1);
 
@@ -127,7 +130,7 @@ describe("gateway connection and authorization recovery", () => {
           request.method === "DELETE" && request.headers.get("mcp-session-id") === expired,
       ),
     ).toHaveLength(0);
-  }, 12_000);
+  }, 10_000);
 
   test.each([
     { name: "authorization metadata", path: "/.well-known/oauth-authorization-server" },
@@ -144,6 +147,8 @@ describe("gateway connection and authorization recovery", () => {
             : undefined,
       });
 
+      const now = Date.now();
+      using clock = spyOn(Date, "now").mockReturnValue(now);
       const credentials = memoryCredentials(upstream.credentials());
       const ready = Promise.withResolvers<void>();
 
@@ -165,7 +170,8 @@ describe("gateway connection and authorization recovery", () => {
       expect(gateway.status()).toMatchObject([{ state: "failed", error: { kind: "unavailable" } }]);
       expect(JSON.stringify(gateway.status())).not.toContain("Private discovery outage");
       available = true;
-      await within(ready.promise, 8000);
+      clock.mockReturnValue(now + 60_000);
+      await within(ready.promise);
       await using agent = await connect(gateway.createServer());
 
       const result = await agent.client.callTool({
@@ -179,7 +185,7 @@ describe("gateway connection and authorization recovery", () => {
       expect(credentials.writes).toBe(0);
       expect(upstream.refreshes).toBe(0);
     },
-    12_000,
+    10_000,
   );
 
   test("a credential read failure before refresh recovers on the same connection without changing the grant", async () => {
@@ -420,8 +426,22 @@ describe("gateway connection and authorization recovery", () => {
     expect(denied.isError).toBe(true);
     expect(JSON.stringify(denied)).toContain("gw auth login -- notes");
     expect(JSON.stringify(denied)).not.toContain("private revoked grant");
+    expect(JSON.stringify(gateway.status())).not.toContain("private revoked grant");
     expect(gateway.status()).toMatchObject([{ state: "needs-auth" }, { state: "connected" }]);
+    expect(credentials.record).toMatchObject({
+      client: { client_id: "cmg-test-client" },
+      authorization: { status: "required" },
+    });
     expect(responseValue(healthy)).toBe(3);
+
+    const repeated = await agent.client.callTool({
+      name: "execute",
+      arguments: { code: 'return await tools["notes.add"]({ a: 2, b: 3 });' },
+    });
+
+    expect(repeated.isError).toBe(true);
+    expect(upstream.refreshes).toBe(1);
+    expect(upstream.requests.filter((request) => request.method === "DELETE")).toHaveLength(0);
 
     expect(
       await login(file.path, {
@@ -445,6 +465,8 @@ describe("gateway connection and authorization recovery", () => {
     expect(responseValue(response)).toBe(9);
     expect(upstream.refreshes).toBe(1);
     expect(upstream.exchanges).toBe(2);
+    await gateway.close();
+    expect(upstream.requests.filter((request) => request.method === "DELETE")).toHaveLength(1);
   }, 10_000);
 
   test("catalog recovery preserves an active snapshot and the executor budget across MCP clients", async () => {
@@ -620,7 +642,8 @@ describe("gateway connection and authorization recovery", () => {
           refreshFails ? new Response("private refresh outage", { status: 503 }) : undefined,
       });
 
-      const credentials = memoryCredentials(upstream.credentials());
+      const original = upstream.credentials();
+      const credentials = memoryCredentials(original);
       const observed = Promise.withResolvers<void>();
       let waitingForLogin = false;
 
@@ -666,9 +689,17 @@ describe("gateway connection and authorization recovery", () => {
         arguments: { code: 'return await tools["notes.add"]({ a: 1, b: 2 });' },
       });
 
+      const repeated = await agent.client.callTool({
+        name: "execute",
+        arguments: { code: 'return await tools["notes.add"]({ a: 1, b: 2 });' },
+      });
+
       await within(observed.promise);
 
       expect(response.isError).toBe(true);
+      expect(responseText(response)).toContain(`authorization ${kind}`);
+      expect(repeated.isError).toBe(true);
+      expect(credentials.record).toEqual(original);
       expect(upstream.refreshes).toBe(1);
       expect(gateway.status()).toMatchObject([{ state: "needs-auth", error: { kind } }]);
     },
@@ -728,6 +759,8 @@ describe("gateway connection and authorization recovery", () => {
         available ? undefined : new Response("private startup failure", { status: 503 }),
     });
 
+    const now = Date.now();
+    using clock = spyOn(Date, "now").mockReturnValue(now);
     const credentials = memoryCredentials(upstream.credentials());
     const ready = Promise.withResolvers<void>();
 
@@ -750,7 +783,8 @@ describe("gateway connection and authorization recovery", () => {
     await using agent = await connect(gateway.createServer());
 
     available = true;
-    await within(ready.promise, 8000);
+    clock.mockReturnValue(now + 60_000);
+    await within(ready.promise);
 
     const result = await agent.client.callTool({
       name: "execute",
@@ -760,5 +794,5 @@ describe("gateway connection and authorization recovery", () => {
     });
 
     expect(responseValue(result)).toBe(11);
-  }, 12_000);
+  }, 10_000);
 });

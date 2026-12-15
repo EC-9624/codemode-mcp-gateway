@@ -294,7 +294,11 @@ describe("gateway connection lifecycle", () => {
     expect(failed.reason).toBeInstanceOf(SuppressedError);
     expect(await within(gateway.failure)).toBe(failed.reason);
     expect(closed.reason).toBeInstanceOf(AggregateError);
-    expect(closed.reason).toHaveProperty("errors.0", failed.reason);
+    if (!(closed.reason instanceof AggregateError))
+      throw new Error("Expected AggregateError from gateway.close().");
+
+    expect(closed.reason.errors).toHaveLength(1);
+    expect(closed.reason.errors[0]).toBe(failed.reason);
     expect(upstream.requests.filter((request) => request.method === "DELETE")).toHaveLength(1);
   });
 });

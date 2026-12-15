@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { configurationDocument } from "./support/configuration.ts";
 import { oauthFixture } from "./support/oauth.ts";
+import { runSubprocess } from "./support/subprocess.ts";
 import { type ToolList } from "codemode-mcp-gateway";
 import { main } from "../src/cli/main.ts";
 
@@ -160,7 +161,7 @@ describe("gw executable", () => {
     },
     { name: "unknown help topic", args: ["help", "unknown"], message: "Unknown command" },
   ])("rejects $name with a specific error and usage on stderr", async ({ args, message }) => {
-    const result = await runProcess([cli, ...args]);
+    const result = await runCli(args);
 
     expect(result.code).toBe(2);
     expect(result.stdout).toBe("");
@@ -169,7 +170,7 @@ describe("gw executable", () => {
   });
 
   test("help lists commands beside short descriptions without requiring configuration", async () => {
-    const result = await runProcess([cli, "--help"]);
+    const result = await runCli(["--help"]);
     expect(result.code).toBe(0);
     expect(result.stderr).toBe("");
     expect(result.stdout).toContain("auth login [server]");
@@ -186,7 +187,7 @@ describe("gw executable", () => {
   });
 
   test("no arguments shows help instead of starting a gateway", async () => {
-    const result = await runProcess([cli]);
+    const result = await runCli([]);
 
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("Usage: gw <command>");
@@ -211,7 +212,9 @@ describe("gw executable", () => {
       usage: "Usage: gw config check",
     },
   ])("$name shows focused help without requiring configuration", async ({ args, usage }) => {
-    const result = await runProcess([cli, ...args], { XDG_CONFIG_HOME: "invalid-relative-config" });
+    const result = await runCli(args, {
+      environment: { XDG_CONFIG_HOME: "invalid-relative-config" },
+    });
 
     expect(result.code).toBe(0);
     expect(result.stderr).toBe("");
@@ -219,7 +222,7 @@ describe("gw executable", () => {
   });
 
   test("serve help documents HTTP by default and explicit stdio without unrelated JSON options", async () => {
-    const result = await runProcess([cli, "serve", "-h"]);
+    const result = await runCli(["serve", "-h"]);
 
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("HTTP MCP (default)");
@@ -231,7 +234,7 @@ describe("gw executable", () => {
   });
 
   test("auth group help lists only its commands with short descriptions", async () => {
-    const result = await runProcess([cli, "auth", "--help"]);
+    const result = await runCli(["auth", "--help"]);
 
     expect(result.code).toBe(0);
     expect(result.stderr).toBe("");
@@ -243,7 +246,7 @@ describe("gw executable", () => {
   });
 
   test("focused configuration help retains default-path guidance and examples", async () => {
-    const result = await runProcess([cli, "config", "check", "--help"]);
+    const result = await runCli(["config", "check", "--help"]);
 
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("XDG_CONFIG_HOME");
@@ -364,6 +367,52 @@ describe("gw executable", () => {
     expect(
       Math.max(...result.stdout.split("\n").map((line) => Bun.stringWidth(line))),
     ).toBeLessThanOrEqual(40);
+  });
+
+  test("tool list strips non-whitespace control characters from upstream descriptions", async () => {
+    await using catalog = await managementResponse({
+      tools: [
+        {
+          server: "notes",
+          name: "notes.search",
+          description: "\u0000alpha\u0008beta\u0007gamma\u0000delta\u0007",
+        },
+      ],
+      servers: [
+        { name: "notes", state: "connected", toolCount: 1, updatedAt: "2026-10-18T00:00:00.000Z" },
+      ],
+    });
+
+    const terminal = await catalog.run(["tools", "list", "notes"]);
+    const piped = await catalog.pipe(["tools", "list", "notes"]);
+
+    expect(terminal.code).toBe(0);
+    expect(terminal.stdout).toMatch(/^search +alpha beta gamma delta$/m);
+    expect(terminal.stdout).not.toContain("\u0008");
+    expect(terminal.stdout).not.toContain("\u0007");
+    expect(terminal.stdout).not.toContain("\u0000");
+    expect(piped).toEqual({
+      code: 0,
+      stdout: "notes.search\talpha beta gamma delta\n",
+      stderr: "Showing 1–1 of 1 tools\n",
+    });
+  });
+
+  test("terminal and piped subprocesses select formatted and tab-separated tool list output", async () => {
+    await using catalog = await managementResponse(numberedCatalog(1));
+
+    const terminal = await catalog.runProcess(["tools", "list", "notes"]);
+    const piped = await catalog.pipeProcess(["tools", "list", "notes"]);
+
+    expect(terminal.code).toBe(0);
+    expect(terminal.stderr).toBe("");
+    expect(terminal.stdout).toContain("Tools from notes\n");
+    expect(terminal.stdout).toMatch(/^tool_01 +Description 01$/m);
+    expect(piped).toEqual({
+      code: 0,
+      stdout: "notes.tool_01\tDescription 01\n",
+      stderr: "Showing 1–1 of 1 tools\n",
+    });
   });
 
   test("tool JSON remains complete and untruncated regardless of terminal width", async () => {
@@ -620,7 +669,7 @@ describe("gw executable", () => {
   test("config check emits one controlled JSON failure for an unreadable file", async () => {
     const path = fileURLToPath(new URL("./fixtures/missing-configuration.json", import.meta.url));
 
-    const result = await runProcess([cli, "-c", path, "config", "check", "--json"]);
+    const result = await runCli(["-c", path, "config", "check", "--json"]);
 
     expect(result.code).toBe(1);
     expect(result.stderr).toBe("");
@@ -715,7 +764,7 @@ describe("gw executable", () => {
       },
     });
 
-    const result = await runProcess([cli, "probe", "-c", file.path, "--json", "--", "-paused"]);
+    const result = await runCli(["probe", "-c", file.path, "--json", "--", "-paused"]);
 
     expect(result.code).toBe(0);
     expect(result.stderr).toBe("");
@@ -731,6 +780,15 @@ describe("gw executable", () => {
       stdout: "gw 0.0.0\n",
       stderr: "",
     });
+  });
+
+  test("exits 2 on invalid arguments when invoked through the CLI entrypoint", async () => {
+    const result = await runProcess([cli, "--unknown"]);
+
+    expect(result.code).toBe(2);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("Unknown option");
+    expect(result.stderr).toContain("Run gw help");
   });
 
   test("check loads XDG configuration and does not execute configured commands", async () => {
@@ -761,7 +819,7 @@ describe("gw executable", () => {
       mcp: { servers: { missing: { type: "local", command: ["missing-cmg-private-command"] } } },
     });
 
-    const result = await runProcess([cli, "probe", "--config", file.path, "--json"]);
+    const result = await runCli(["probe", "--config", file.path, "--json"]);
 
     expect(result.code).toBe(1);
     expect(JSON.parse(result.stdout)).toMatchObject({
@@ -786,7 +844,7 @@ describe("gw executable", () => {
       },
     });
 
-    const result = await runProcess([cli, "probe", "default", "--config", file.path, "--json"]);
+    const result = await runCli(["probe", "default", "--config", file.path, "--json"]);
 
     expect(result.code).toBe(1);
     expect(JSON.parse(result.stdout)).toEqual({
@@ -807,8 +865,8 @@ describe("gw executable", () => {
       },
     });
 
-    const result = await runProcess([cli, "probe", "paused", "--config", file.path, "--json"], {
-      GW_HTTP_TOKEN: undefined,
+    const result = await runCli(["probe", "paused", "--config", file.path, "--json"], {
+      environment: { GW_HTTP_TOKEN: undefined },
     });
 
     expect(result.code).toBe(0);
@@ -851,7 +909,7 @@ describe("gw executable", () => {
       },
     });
 
-    const result = await runProcess([cli, "probe", "--config", file.path, "--json"]);
+    const result = await runCli(["probe", "--config", file.path, "--json"]);
 
     expect(result.code).toBe(1);
     expect(JSON.parse(result.stdout)).toEqual({
@@ -916,8 +974,20 @@ async function managementResponse(payload: unknown) {
 
   const cleanup = setup.move();
 
+  const managementToken = "synthetic-tool-list-http-token-0123456789";
+
   return {
     run: (args: readonly string[], columns = 80) =>
+      runCli(["--config", file.path, ...args], {
+        environment: { GW_HTTP_TOKEN: managementToken },
+        terminal: { isTTY: true, columns },
+      }),
+    pipe: (args: readonly string[]) =>
+      runCli(["--config", file.path, ...args], {
+        environment: { GW_HTTP_TOKEN: managementToken },
+        terminal: { isTTY: false },
+      }),
+    runProcess: (args: readonly string[], columns = 80) =>
       runProcess(
         [
           fileURLToPath(new URL("./fixtures/cli-terminal.ts", import.meta.url)),
@@ -926,34 +996,91 @@ async function managementResponse(payload: unknown) {
           file.path,
           ...args,
         ],
-        { GW_HTTP_TOKEN: "synthetic-tool-list-http-token-0123456789" },
+        { GW_HTTP_TOKEN: managementToken },
       ),
-    pipe: (args: readonly string[]) =>
-      runProcess([cli, "--config", file.path, ...args], {
-        GW_HTTP_TOKEN: "synthetic-tool-list-http-token-0123456789",
-      }),
+    pipeProcess: (args: readonly string[]) =>
+      runProcess([cli, "--config", file.path, ...args], { GW_HTTP_TOKEN: managementToken }),
     [Symbol.asyncDispose]: () => cleanup.disposeAsync(),
   };
 }
 
-async function runProcess(args: string[], environment: NodeJS.ProcessEnv = {}) {
-  const child = Bun.spawn([process.execPath, "--conditions=development", ...args], {
-    stdout: "pipe",
-    stderr: "pipe",
-    env: { ...process.env, ...environment },
+type TerminalMode = { isTTY: true; columns: number } | { isTTY: false };
+
+async function runCli(
+  args: readonly string[],
+  options: { environment?: NodeJS.ProcessEnv; terminal?: TerminalMode } = {},
+) {
+  using cleanup = new DisposableStack();
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+
+  cleanup.use(
+    spyOn(console, "log").mockImplementation((...values: unknown[]) => {
+      stdout.push(values.map(String).join(" ") + "\n");
+    }),
+  );
+  cleanup.use(
+    spyOn(console, "error").mockImplementation((...values: unknown[]) => {
+      stderr.push(values.map(String).join(" ") + "\n");
+    }),
+  );
+
+  if (options.environment !== undefined) {
+    const previous = new Map<string, string | undefined>();
+    for (const [key, value] of Object.entries(options.environment)) {
+      previous.set(key, process.env[key]);
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+
+    cleanup.defer(() => {
+      for (const [key, value] of previous) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    });
+  }
+
+  const terminal = options.terminal ?? { isTTY: false };
+  cleanup.use(withTerminal(process.stdout, terminal));
+  cleanup.use(withTerminal(process.stderr, terminal));
+
+  const code = await main(args);
+
+  return { code, stdout: stdout.join(""), stderr: stderr.join("") };
+}
+
+function withTerminal(stream: NodeJS.WriteStream, terminal: TerminalMode): Disposable {
+  const originalTty = Object.getOwnPropertyDescriptor(stream, "isTTY");
+  const originalColumns = Object.getOwnPropertyDescriptor(stream, "columns");
+
+  Object.defineProperty(stream, "isTTY", {
+    value: terminal.isTTY,
+    configurable: true,
+    writable: true,
+    enumerable: true,
+  });
+  Object.defineProperty(stream, "columns", {
+    value: terminal.isTTY ? terminal.columns : undefined,
+    configurable: true,
+    writable: true,
+    enumerable: true,
   });
 
-  const timer = setTimeout(() => child.kill(), 4_000);
-  try {
-    const [stdout, stderr, code] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ]);
+  return {
+    [Symbol.dispose]() {
+      if (originalTty === undefined) Reflect.deleteProperty(stream, "isTTY");
+      else Object.defineProperty(stream, "isTTY", originalTty);
 
-    return { code, stdout, stderr };
-  } finally {
-    clearTimeout(timer);
-    child.kill();
-  }
+      if (originalColumns === undefined) Reflect.deleteProperty(stream, "columns");
+      else Object.defineProperty(stream, "columns", originalColumns);
+    },
+  };
+}
+
+function runProcess(args: string[], environment?: NodeJS.ProcessEnv) {
+  return runSubprocess([process.execPath, "--conditions=development", ...args], {
+    ...(environment === undefined ? {} : { environment }),
+    timeoutMs: 4_000,
+  });
 }

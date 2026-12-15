@@ -6,6 +6,7 @@ import { Credentials } from "codemode-mcp-gateway";
 import { configuration } from "./support/configuration.ts";
 import { credentialFiles } from "./support/credentials.ts";
 import { oauthFixture } from "./support/oauth.ts";
+import { runSubprocess } from "./support/subprocess.ts";
 
 describe("default file-backed OAuth credentials", () => {
   test.each(["explicit XDG state", "empty XDG state"])(
@@ -94,8 +95,8 @@ describe("default file-backed OAuth credentials", () => {
   });
 });
 
-async function run(operation: string, path: string, env: NodeJS.ProcessEnv & { HOME: string }) {
-  const child = Bun.spawn(
+function run(operation: string, path: string, env: NodeJS.ProcessEnv & { HOME: string }) {
+  return runSubprocess(
     [
       process.execPath,
       "--conditions=development",
@@ -103,21 +104,6 @@ async function run(operation: string, path: string, env: NodeJS.ProcessEnv & { H
       operation,
       path,
     ],
-    { cwd: env.HOME, env, stdout: "pipe", stderr: "pipe" },
+    { cwd: env.HOME, environment: env },
   );
-
-  const watchdog = setTimeout(() => child.kill("SIGKILL"), 5_000);
-  try {
-    const [code, stdout, stderr] = await Promise.all([
-      child.exited,
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-    ]);
-
-    return { code, stdout, stderr };
-  } finally {
-    clearTimeout(watchdog);
-    child.kill("SIGKILL");
-    await child.exited;
-  }
 }

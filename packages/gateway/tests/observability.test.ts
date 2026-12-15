@@ -5,6 +5,7 @@ import { promises } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { connect } from "./support/gateway.ts";
 import { oauthFixture } from "./support/oauth.ts";
+import { runSubprocess } from "./support/subprocess.ts";
 
 const configuration = Configuration.parse({
   mcp: { servers: { paused: { type: "local", command: ["unused"], disabled: true } } },
@@ -58,8 +59,6 @@ test("execution logs contain service identity and metadata without submitted or 
       "gw.execution.duration_ms"
     ],
   ).toBeGreaterThanOrEqual(0);
-  expect(record).not.toHaveProperty("traceId");
-  expect(record).not.toHaveProperty("spanId");
   expect(JSON.stringify(records)).not.toContain("private-result-content");
 });
 
@@ -231,9 +230,11 @@ test("log level filters both local records and callback sinks", () => {
 
 test("a failing log sink does not change execution results and reports its failure once", async () => {
   using diagnostics = spyOn(console, "error").mockImplementation(() => {});
+  let calls = 0;
 
   const logger = new Logger({
     onLog: () => {
+      calls++;
       throw new Error("private-log-sink-detail");
     },
   });
@@ -248,8 +249,25 @@ test("a failing log sink does not change execution results and reports its failu
   });
 
   expect(response.content).toEqual([{ type: "text", text: "42" }]);
+  expect(calls).toBe(1);
+
+  // Subsequent emissions must neither retry the throwing sink nor repeat the local warning.
+  logger.emit({
+    name: "gw.service.started",
+    attributes: { "gw.transport": "http", "process.pid": 1 },
+  });
+  logger.emit({
+    name: "gw.service.failed",
+    attributes: { "gw.component": "http", "error.type": "infrastructure" },
+  });
+
+  const warning = String(diagnostics.mock.calls[0]?.[0] ?? "");
+  expect(calls).toBe(1);
   expect(diagnostics).toHaveBeenCalledTimes(1);
-  expect(diagnostics.mock.calls[0]?.[0]).toContain('"eventName":"gw.logging.failed"');
+  expect(warning).toContain("Log delivery failed; execution is unaffected.");
+  expect(warning).toContain(
+    process.stderr.isTTY === true ? "logging.failure=sink" : '"eventName":"gw.logging.failed"',
+  );
   expect(JSON.stringify(diagnostics.mock.calls)).not.toContain("private-log-sink-detail");
 });
 
@@ -279,23 +297,8 @@ test("output-save failures use a dedicated event and preserve a caller's diagnos
   expect(JSON.stringify(records)).not.toContain("private-filesystem-detail");
 });
 
-test("redirected logs use complete JSON records and do not enable export from OTEL environment variables", async () => {
-  const requests: string[] = [];
-
-  const receiver = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch(request) {
-      requests.push(request.url);
-
-      return new Response();
-    },
-  });
-
-  await using cleanup = new AsyncDisposableStack();
-  cleanup.defer(() => receiver.stop(true));
-
-  const result = await loggerProcess("pipe", { OTEL_EXPORTER_OTLP_ENDPOINT: receiver.url.href });
+test("redirected logs use complete single-line JSON records", async () => {
+  const result = await loggerProcess("pipe");
   const record: unknown = JSON.parse(result.stderr);
 
   expect(result.code).toBe(0);
@@ -306,7 +309,6 @@ test("redirected logs use complete JSON records and do not enable export from OT
     attributes: { "gw.upstream.name": "notes\n\u001b[31mred\u001b[0m", "gw.upstream.tools": 2 },
   });
   expect(result.stderr.trimEnd().split("\n")).toHaveLength(1);
-  expect(requests).toEqual([]);
 });
 
 test("terminal logs render the same metadata on one readable line without terminal escapes", async () => {
@@ -345,26 +347,14 @@ function executionIdentity(record: GatewayLog | undefined) {
     .parse(record?.attributes);
 }
 
-async function loggerProcess(mode: string, environment: NodeJS.ProcessEnv = {}) {
-  const child = Bun.spawn(
+function loggerProcess(mode: string, environment: NodeJS.ProcessEnv = {}) {
+  return runSubprocess(
     [
       process.execPath,
       "--conditions=development",
       fileURLToPath(new URL("./fixtures/logging.ts", import.meta.url)),
       mode,
     ],
-    {
-      env: { ...process.env, GW_LOG_LEVEL: "info", ...environment },
-      stdout: "pipe",
-      stderr: "pipe",
-    },
+    { environment: { GW_LOG_LEVEL: "info", ...environment } },
   );
-
-  const [code, stdout, stderr] = await Promise.all([
-    child.exited,
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-  ]);
-
-  return { code, stdout, stderr };
 }

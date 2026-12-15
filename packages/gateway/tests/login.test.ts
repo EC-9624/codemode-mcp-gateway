@@ -206,11 +206,13 @@ describe("login", () => {
     });
 
     expect(result).toMatchObject({ ok: false, error: { kind: "invalid" } });
-    if (!result.ok) {
-      expect(result.error.message).not.toContain("access-0");
-      expect(result.error.message).not.toContain("refresh-0");
-      expect(result.error.message).not.toContain("private-malformed-credential");
+    if (result.ok) {
+      throw new Error("Expected malformed credentials to fail login.");
     }
+
+    expect(result.error.message).not.toContain("access-0");
+    expect(result.error.message).not.toContain("refresh-0");
+    expect(result.error.message).not.toContain("private-malformed-credential");
 
     expect(upstream.requests).toEqual([]);
     expect(await readFile(path, "utf8")).toBe(content);
@@ -348,7 +350,7 @@ describe("login", () => {
 
     const pending = login(config.path, {
       ...options,
-      timeoutMs: 500,
+      timeoutMs: 100,
       authorize: async (url) => {
         callback = await upstream.authorize(url);
         await fetch(callback);
@@ -430,7 +432,7 @@ describe("login", () => {
     const pending = login(config.path, {
       store: () => memory.store,
       lockDirectory: config.lockDirectory,
-      timeoutMs: 500,
+      timeoutMs: 100,
       authorize: async (url) => {
         callback = await upstream.authorize(url);
         await release.promise;
@@ -724,4 +726,131 @@ describe("login", () => {
     expect(upstream.requests.some((request) => request.path === "/credential-sink")).toBe(false);
     expect(memory.record?.authorization).toEqual({ status: "required" });
   });
+
+  test("returns unsupported when the OAuth server does not advertise dynamic registration", async () => {
+    await using upstream = await oauthFixture({
+      auth: async (request) => {
+        const url = new URL(request.url);
+        if (url.pathname !== "/.well-known/oauth-authorization-server") return undefined;
+
+        return Response.json({
+          issuer: new URL("/", url).href,
+          authorization_endpoint: new URL("/authorize", url).href,
+          token_endpoint: new URL("/token", url).href,
+          response_types_supported: ["code"],
+          grant_types_supported: ["authorization_code", "refresh_token"],
+          code_challenge_methods_supported: ["S256"],
+          token_endpoint_auth_methods_supported: ["none"],
+        });
+      },
+    });
+
+    await using config = await configuration({
+      type: "remote",
+      url: upstream.url,
+      oauth: { scope: "read" },
+    });
+
+    const memory = memoryCredentials();
+    let presented = false;
+
+    const result = await login(config.path, {
+      store: () => memory.store,
+      lockDirectory: config.lockDirectory,
+      authorize: async () => {
+        presented = true;
+      },
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      error: {
+        kind: "unsupported",
+        message:
+          "This OAuth server does not support dynamic registration. Pre-registered clients and client metadata documents are not implemented yet.",
+      },
+    });
+    expect(presented).toBe(false);
+    expect(memory.writes).toBe(0);
+    expect(upstream.registrations).toBe(0);
+  });
+
+  test("registers a fresh client when the stored client secret has expired", async () => {
+    const now = Math.floor(Date.now() / 1000) * 1000;
+    using clock = spyOn(Date, "now").mockReturnValue(now);
+    await using upstream = await oauthFixture();
+
+    await using config = await configuration({
+      type: "remote",
+      url: upstream.url,
+      oauth: { scope: "read" },
+    });
+
+    const expired = upstream.credentials(now);
+    expired.client = {
+      client_id: "expired-client",
+      client_secret: "expired-secret",
+      client_secret_expires_at: now / 1000,
+    };
+    const memory = memoryCredentials(expired);
+
+    const result = await login(config.path, {
+      store: () => memory.store,
+      lockDirectory: config.lockDirectory,
+      authorize: async (url) => {
+        await fetch(await upstream.authorize(url));
+      },
+    });
+
+    expect(result).toEqual({ ok: true, value: undefined });
+    expect(upstream.registrations).toBe(1);
+    expect(upstream.exchanges).toBe(1);
+    expect(memory.record?.client).toEqual({ client_id: "cmg-test-client" });
+    expect(memory.record?.authorization.status).toBe("authorized");
+    expect(clock).toHaveBeenCalled();
+  });
+
+  test.each([
+    { name: "a non-loopback host", redirectUri: "https://other.example/oauth/callback" },
+    { name: "a privileged port", redirectUri: "http://127.0.0.1:1023/oauth/callback" },
+    { name: "an unexpected path", redirectUri: "http://127.0.0.1:49152/other" },
+    { name: "a query string", redirectUri: "http://127.0.0.1:49152/oauth/callback?next=1" },
+  ])(
+    "rejects a stored callback URI with $name before opening a listener",
+    async ({ redirectUri }) => {
+      await using upstream = await oauthFixture();
+
+      await using config = await configuration({
+        type: "remote",
+        url: upstream.url,
+        oauth: { scope: "read" },
+      });
+
+      const memory = memoryCredentials(
+        Credentials.parse({ ...upstream.credentials(), redirectUri }),
+      );
+
+      let presented = false;
+
+      const result = await login(config.path, {
+        store: () => memory.store,
+        lockDirectory: config.lockDirectory,
+        authorize: async () => {
+          presented = true;
+        },
+      });
+
+      expect(result).toEqual({
+        ok: false,
+        error: {
+          kind: "invalid",
+          message: "Stored OAuth callback URI is not a supported loopback callback.",
+        },
+      });
+      expect(presented).toBe(false);
+      expect(memory.writes).toBe(0);
+      expect(upstream.registrations).toBe(0);
+      expect(upstream.exchanges).toBe(0);
+    },
+  );
 });

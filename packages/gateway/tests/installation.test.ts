@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runSubprocess } from "./support/subprocess.ts";
 
 test("local installation builds from its checkout and installs only an executable", async () => {
   await using files = await fixture();
@@ -180,31 +181,13 @@ async function fixture() {
     bin,
     build,
     target: join(bin, "gw"),
-    async run(args: string[] = [], path = "") {
-      const child = Bun.spawn([process.execPath, script, ...args], {
+    run: (args: string[] = [], path = "") =>
+      runSubprocess([process.execPath, script, ...args], {
         cwd: directory,
-        env: { ...process.env, HOME: home, PATH: path },
+        environment: { HOME: home, PATH: path },
         stdin: "ignore",
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-
-      const deadline = setTimeout(() => child.kill("SIGKILL"), 10_000);
-      try {
-        const [code, stdout, stderr] = await Promise.all([
-          child.exited,
-          new Response(child.stdout).text(),
-          new Response(child.stderr).text(),
-        ]);
-
-        return { code, stdout, stderr };
-      } finally {
-        clearTimeout(deadline);
-        if (child.exitCode === null) child.kill("SIGKILL");
-
-        await child.exited;
-      }
-    },
+        timeoutMs: 10_000,
+      }),
     [Symbol.asyncDispose]: () => rm(directory, { recursive: true, force: true }),
   };
 }

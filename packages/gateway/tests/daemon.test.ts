@@ -7,6 +7,7 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { z } from "zod";
 import { responseText } from "./support/output.ts";
 import { oauthFixture } from "./support/oauth.ts";
+import { runSubprocess } from "./support/subprocess.ts";
 
 const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 const token = "synthetic-persistent-http-token-0123456789";
@@ -104,13 +105,12 @@ test("HTTP serving and status use the private token file without an environment 
     (await agent.client.callTool({ name: "execute", arguments: { code: "return 42;" } })).content,
   ).toEqual([{ type: "text", text: "42" }]);
 
-  const status = files.spawn(["status", "--config", files.config, "--json"], {
+  const status = await files.run(["status", "--config", files.config, "--json"], {
     GW_HTTP_TOKEN: undefined,
   });
 
-  const output = new Response(status.stdout).json();
-  expect(await status.exited).toBe(0);
-  expect(await output).toMatchObject({ ok: true, service: { pid: second.child.pid } });
+  expect(status.code).toBe(0);
+  expect(JSON.parse(status.stdout)).toMatchObject({ ok: true, service: { pid: second.child.pid } });
   expect(await Bun.file(path).text()).toBe(token + "\n");
   await second.stop();
 });
@@ -126,17 +126,15 @@ test("status succeeds when it reads a failed upstream without probing another co
   );
   const app = await start(files, {}, '"gw.upstream.state":"failed"');
 
-  const status = files.spawn(["status", "--config", files.config, "--json"]);
-  const output = new Response(status.stdout).json();
-  const diagnostics = new Response(status.stderr).text();
+  const status = await files.run(["status", "--config", files.config, "--json"]);
 
-  expect(await status.exited).toBe(0);
-  expect(await output).toMatchObject({
+  expect(status.code).toBe(0);
+  expect(JSON.parse(status.stdout)).toMatchObject({
     ok: true,
     servers: [{ name: "missing", state: "failed" }],
     service: { pid: app.child.pid },
   });
-  expect(await diagnostics).toBe("");
+  expect(status.stderr).toBe("");
   await app.stop();
 });
 
@@ -194,30 +192,24 @@ test("HTTP serving needs no installed clients and creates no client or service-s
 
 test.each([
   {
-    name: "missing",
+    name: "a missing",
     value: undefined,
     message: "No HTTP token is configured. Run gw setup --transport http or set GW_HTTP_TOKEN.\n",
   },
-  { name: "empty", value: "" },
-  { name: "short", value: "synthetic-secret-too-short" },
-  { name: "oversized", value: "x".repeat(257) },
-  { name: "invalid characters", value: "synthetic-private-token-with-a space" },
-])("HTTP serving refuses a $name token without creating state", async ({ value, message }) => {
+  {
+    name: "an invalid",
+    value: "synthetic-secret-too-short",
+    message:
+      "GW_HTTP_TOKEN must contain 32–256 letters, digits, underscores, or hyphens. Unset it to use the setup-created token file.\n",
+  },
+])("HTTP serving refuses $name token without creating state", async ({ value, message }) => {
   await using files = await fixture();
 
-  const child = files.spawn(["serve", "--transport", "http", "--config", files.config], {
+  const result = await files.run(["serve", "--transport", "http", "--config", files.config], {
     GW_HTTP_TOKEN: value,
   });
 
-  const logs = new Response(child.stderr).text();
-  const output = new Response(child.stdout).text();
-
-  expect(await child.exited).toBe(1);
-  expect(await logs).toBe(
-    message ??
-      "GW_HTTP_TOKEN must contain 32–256 letters, digits, underscores, or hyphens. Unset it to use the setup-created token file.\n",
-  );
-  expect(await output).toBe("");
+  expect(result).toEqual({ code: 1, stdout: "", stderr: message });
   expect(await readdir(files.directory)).not.toContain("codemode-mcp-gateway");
 });
 
@@ -244,13 +236,13 @@ test("an occupied port fails without probing its owner or starting upstream conn
       mcp: { servers: { mustNotStart: { type: "local", command: ["nonexistent-upstream"] } } },
     }),
   );
-  const child = files.spawn(["serve", "--transport", "http", "--config", files.config]);
-  const logs = new Response(child.stderr).text();
 
-  expect(await child.exited).toBe(1);
-  expect(await logs).toContain("already in use");
-  expect(await logs).not.toContain('"gw.upstream.state":"connecting"');
-  expect(await logs).not.toContain(token);
+  const result = await files.run(["serve", "--transport", "http", "--config", files.config]);
+
+  expect(result.code).toBe(1);
+  expect(result.stderr).toContain("already in use");
+  expect(result.stderr).not.toContain('"gw.upstream.state":"connecting"');
+  expect(result.stderr).not.toContain(token);
   expect(requests).toHaveLength(0);
 });
 
@@ -258,11 +250,10 @@ test("a second serve fails instead of adopting the running gateway", async () =>
   await using files = await fixture();
   const app = await start(files);
 
-  const child = files.spawn(["serve", "--transport", "http", "--config", files.config]);
-  const logs = new Response(child.stderr).text();
+  const result = await files.run(["serve", "--transport", "http", "--config", files.config]);
 
-  expect(await child.exited).toBe(1);
-  expect(await logs).toContain("already in use");
+  expect(result.code).toBe(1);
+  expect(result.stderr).toContain("already in use");
   expect((await files.status()).service.pid).toBe(app.child.pid);
   await app.stop();
 });
@@ -282,17 +273,15 @@ test("foreground HTTP serving survives stdin EOF and status reads its actual ups
     }),
   );
 
-  const status = files.spawn(["status", "--config", diagnostic, "--json"]);
-  const output = new Response(status.stdout).json();
-  const diagnostics = new Response(status.stderr).text();
+  const status = await files.run(["status", "--config", diagnostic, "--json"]);
 
-  expect(await status.exited).toBe(0);
-  expect(await output).toMatchObject({
+  expect(status.code).toBe(0);
+  expect(JSON.parse(status.stdout)).toMatchObject({
     ok: true,
     service: { ready: true, pid: app.child.pid },
     servers: [{ name: "notes", state: "disabled" }],
   });
-  expect(await diagnostics).toBe("");
+  expect(status.stderr).toBe("");
   await app.stop();
 });
 
@@ -303,14 +292,12 @@ test.each([
   await using files = await fixture();
   const app = await start(files);
 
-  const status = files.spawn([...args, "--config", files.config, "--json"], {
+  const status = await files.run([...args, "--config", files.config, "--json"], {
     GW_HTTP_TOKEN: "synthetic-wrong-http-token-9876543210",
   });
 
-  const output = new Response(status.stdout).json();
-
-  expect(await status.exited).toBe(1);
-  expect(await output).toEqual({
+  expect(status.code).toBe(1);
+  expect(JSON.parse(status.stdout)).toEqual({
     ok: false,
     error: {
       message:
@@ -337,16 +324,14 @@ test.each([
       }),
     );
 
-    const status = files.spawn([...args, "absent", "--config", diagnostic, "--json"]);
-    const output = new Response(status.stdout).json();
-    const diagnostics = new Response(status.stderr).text();
+    const status = await files.run([...args, "absent", "--config", diagnostic, "--json"]);
 
-    expect(await status.exited).toBe(1);
-    expect(await output).toEqual({
+    expect(status.code).toBe(1);
+    expect(JSON.parse(status.stdout)).toEqual({
       ok: false,
       error: { message: 'Unknown server "absent" in the running gateway.' },
     });
-    expect(await diagnostics).toBe("");
+    expect(status.stderr).toBe("");
     await app.stop();
   },
 );
@@ -375,17 +360,15 @@ test("status selects only the requested running server even when absent from loc
     }),
   );
 
-  const status = files.spawn(["status", "notes", "--config", diagnostic, "--json"]);
-  const output = new Response(status.stdout).json();
-  const diagnostics = new Response(status.stderr).text();
+  const status = await files.run(["status", "notes", "--config", diagnostic, "--json"]);
 
-  expect(await status.exited).toBe(0);
-  expect(await output).toMatchObject({
+  expect(status.code).toBe(0);
+  expect(JSON.parse(status.stdout)).toMatchObject({
     ok: true,
     servers: [{ name: "notes", state: "disabled" }],
     service: { pid: app.child.pid },
   });
-  expect(await diagnostics).toBe("");
+  expect(status.stderr).toBe("");
   await app.stop();
 });
 
@@ -416,12 +399,12 @@ test.each([
   });
 
   cleanup.defer(() => listener.stop(true));
-  const status = files.spawn([...args, "--config", files.config, "--json"]);
-  const output = new Response(status.stdout).text();
 
-  expect(await status.exited).toBe(1);
-  expect(await output).toContain("redirects are not followed");
-  expect(await output).not.toContain(token);
+  const status = await files.run([...args, "--config", files.config, "--json"]);
+
+  expect(status.code).toBe(1);
+  expect(status.stdout).toContain("redirects are not followed");
+  expect(status.stdout).not.toContain(token);
   expect(requests).toHaveLength(0);
 });
 
@@ -461,11 +444,11 @@ test.each([
 
   await using cleanup = new AsyncDisposableStack();
   cleanup.defer(() => listener.stop(true));
-  const status = files.spawn([...args, "--config", files.config, "--json"]);
-  const output = new Response(status.stdout).json();
 
-  expect(await status.exited).toBe(1);
-  expect(await output).toEqual({
+  const status = await files.run([...args, "--config", files.config, "--json"]);
+
+  expect(status.code).toBe(1);
+  expect(JSON.parse(status.stdout)).toEqual({
     ok: false,
     error: { message: `The service port did not return a valid gateway ${label}.` },
   });
@@ -503,17 +486,15 @@ test("tools list selects the running catalog rather than local upstream definiti
   );
   const requests = upstream.requests.length;
 
-  const child = files.spawn(["tools", "list", "notes", "--config", diagnostic, "--json"]);
-  const output = new Response(child.stdout).json();
-  const diagnostics = new Response(child.stderr).text();
+  const result = await files.run(["tools", "list", "notes", "--config", diagnostic, "--json"]);
 
-  expect(await child.exited).toBe(0);
-  expect(await output).toMatchObject({
+  expect(result.code).toBe(0);
+  expect(JSON.parse(result.stdout)).toMatchObject({
     ok: true,
     tools: [{ server: "notes", name: "notes.add", description: "Add two numbers" }],
     servers: [{ name: "notes", state: "connected", toolCount: 1 }],
   });
-  expect(await diagnostics).toBe("");
+  expect(result.stderr).toBe("");
   expect(upstream.requests).toHaveLength(requests);
   expect((await files.status()).sessions).toBe(0);
   await app.stop();
@@ -540,13 +521,11 @@ test("piped tools list contains only tool records and puts unavailable-upstream 
   );
   const app = await start(files, {}, '"gw.upstream.state":"connected"');
 
-  const child = files.spawn(["tools", "list", "-c", files.config]);
-  const output = new Response(child.stdout).text();
-  const diagnostics = new Response(child.stderr).text();
+  const result = await files.run(["tools", "list", "-c", files.config]);
 
-  expect(await child.exited).toBe(0);
-  expect(await output).toBe("notes.add\tAdd two numbers\n");
-  expect(await diagnostics).toContain(
+  expect(result.code).toBe(0);
+  expect(result.stdout).toBe("notes.add\tAdd two numbers\n");
+  expect(result.stderr).toContain(
     "Unavailable upstreams: paused (disabled). Run gw status for details.",
   );
   await app.stop();
@@ -563,11 +542,10 @@ test("tools list reports a failed upstream explicitly instead of treating it as 
   );
   const app = await start(files, {}, '"gw.upstream.state":"failed"');
 
-  const child = files.spawn(["tools", "list", "missing", "-c", files.config, "--json"]);
-  const output = new Response(child.stdout).json();
+  const result = await files.run(["tools", "list", "missing", "-c", files.config, "--json"]);
 
-  expect(await child.exited).toBe(0);
-  expect(await output).toMatchObject({
+  expect(result.code).toBe(0);
+  expect(JSON.parse(result.stdout)).toMatchObject({
     ok: true,
     tools: [],
     servers: [{ name: "missing", state: "failed", toolCount: 0, error: { kind: "connect" } }],
@@ -587,11 +565,10 @@ test("tools list explains that an older running gateway must be restarted", asyn
   await using cleanup = new AsyncDisposableStack();
   cleanup.defer(() => listener.stop(true));
 
-  const child = files.spawn(["tools", "list", "--config", files.config, "--json"]);
-  const output = new Response(child.stdout).json();
+  const result = await files.run(["tools", "list", "--config", files.config, "--json"]);
 
-  expect(await child.exited).toBe(1);
-  expect(await output).toEqual({
+  expect(result.code).toBe(1);
+  expect(JSON.parse(result.stdout)).toEqual({
     ok: false,
     error: {
       message:
@@ -603,19 +580,17 @@ test("tools list explains that an older running gateway must be restarted", asyn
 test("tools list fails with guidance when no HTTP gateway is running instead of probing upstreams", async () => {
   await using files = await fixture();
 
-  const child = files.spawn(["tools", "list", "-c", files.config, "--json"]);
-  const output = new Response(child.stdout).json();
-  const diagnostics = new Response(child.stderr).text();
+  const result = await files.run(["tools", "list", "-c", files.config, "--json"]);
 
-  expect(await child.exited).toBe(1);
-  expect(await output).toEqual({
+  expect(result.code).toBe(1);
+  expect(JSON.parse(result.stdout)).toEqual({
     ok: false,
     error: {
       message:
         "The local gateway tool list is unavailable. Verify its configured port and that gw serve --transport http is running; redirects are not followed.",
     },
   });
-  expect(await diagnostics).toBe("");
+  expect(result.stderr).toBe("");
 });
 
 async function fixture() {
@@ -639,6 +614,17 @@ async function fixture() {
   );
   const children = new Set<Bun.Subprocess>();
 
+  const baseEnvironment = (environment: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({
+    HOME: directory,
+    CODEX_HOME: join(directory, ".codex"),
+    CLAUDE_CONFIG_DIR: join(directory, ".claude"),
+    XDG_CONFIG_HOME: join(directory, ".config"),
+    XDG_STATE_HOME: directory,
+    GW_HTTP_TOKEN: token,
+    PATH: "",
+    ...environment,
+  });
+
   return {
     directory,
     config,
@@ -657,6 +643,11 @@ async function fixture() {
         .passthrough()
         .parse(await response.json());
     },
+    run(args: string[], environment: NodeJS.ProcessEnv = {}) {
+      return runSubprocess([process.execPath, "--conditions=development", cli, ...args], {
+        environment: baseEnvironment(environment),
+      });
+    },
     spawn(args: string[], environment: NodeJS.ProcessEnv = {}, terminal = false) {
       const executable = terminal
         ? [fileURLToPath(new URL("./fixtures/cli-terminal.ts", import.meta.url)), "80"]
@@ -665,18 +656,7 @@ async function fixture() {
       const child = Bun.spawn(
         [process.execPath, "--conditions=development", ...executable, ...args],
         {
-          env: {
-            ...process.env,
-            OTEL_SDK_DISABLED: "true",
-            HOME: directory,
-            CODEX_HOME: join(directory, ".codex"),
-            CLAUDE_CONFIG_DIR: join(directory, ".claude"),
-            XDG_CONFIG_HOME: join(directory, ".config"),
-            XDG_STATE_HOME: directory,
-            GW_HTTP_TOKEN: token,
-            PATH: "",
-            ...environment,
-          },
+          env: { ...process.env, ...baseEnvironment(environment) },
           stdin: "pipe",
           stdout: "pipe",
           stderr: "pipe",

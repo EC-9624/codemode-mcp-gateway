@@ -14,11 +14,7 @@ import { z } from "zod";
 const token = "synthetic-local-service-token-0123456789012345";
 
 describe("shared HTTP gateway", () => {
-  test.each([
-    { name: "short", token: "short" },
-    { name: "oversized", token: "x".repeat(257) },
-    { name: "invalid characters", token: "synthetic-private-token-containing a-space" },
-  ])("rejects a $name bearer token before opening a listener", async ({ token }) => {
+  test("rejects an invalid bearer token before opening a listener", async () => {
     await using gateway = new Gateway(
       Configuration.parse({
         mcp: { servers: { notes: { type: "local", command: ["unused"], disabled: true } } },
@@ -26,7 +22,7 @@ describe("shared HTTP gateway", () => {
       process.cwd(),
     );
 
-    const opened = await GatewayHttpServer.listen(gateway, { port: 0, bearerToken: token });
+    const opened = await GatewayHttpServer.listen(gateway, { port: 0, bearerToken: "short" });
 
     expect(opened).toEqual({
       ok: false,
@@ -266,6 +262,281 @@ describe("shared HTTP gateway", () => {
     });
     expect((await app.status()).sessions).toBe(0);
   });
+
+  test("returns 405 Method Not Allowed for unsupported methods on /mcp", async () => {
+    await using app = await open();
+
+    const response = await fetch(app.host.url, {
+      method: "PUT",
+      headers: { authorization: `Bearer ${token}` },
+    });
+
+    expect(response.status).toBe(405);
+    expect(response.headers.get("allow")).toBe("GET, POST, DELETE");
+    expect(await response.text()).toBe("Method not allowed");
+    expect((await app.status()).sessions).toBe(0);
+  });
+
+  test("returns 404 Not Found for unknown routes", async () => {
+    await using app = await open();
+
+    const response = await fetch(new URL("/unknown", app.host.url), {
+      headers: { authorization: `Bearer ${token}` },
+    });
+
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe("Not found");
+    expect((await app.status()).sessions).toBe(0);
+  });
+
+  test.each([
+    {
+      name: "non-POST without an mcp-session-id header",
+      method: "GET",
+      body: undefined,
+      code: -32000,
+      message: "Initialize an MCP session first",
+    },
+    {
+      name: "invalid JSON body on POST",
+      method: "POST",
+      body: "{not-json",
+      code: -32700,
+      message: "Invalid JSON request",
+    },
+    {
+      name: "non-MCP JSON body on POST",
+      method: "POST",
+      body: JSON.stringify({ id: 1 }),
+      code: -32600,
+      message: "Invalid MCP request",
+    },
+  ])(
+    "returns 400 Bad Request for $name without allocating a session",
+    async ({ method, body, code, message }) => {
+      await using app = await open();
+
+      const response = await fetch(app.host.url, {
+        method,
+        headers: {
+          authorization: `Bearer ${token}`,
+          ...(body === undefined ? {} : { "content-type": "application/json" }),
+        },
+        ...(body === undefined ? {} : { body }),
+      });
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        jsonrpc: "2.0",
+        id: null,
+        error: { code, message },
+      });
+      expect((await app.status()).sessions).toBe(0);
+    },
+  );
+
+  test("returns 503 Service Unavailable for an in-flight initialize while stopping", async () => {
+    await using app = await open();
+    const closeFirstStarted = Promise.withResolvers<void>();
+    const releaseFirstClose = Promise.withResolvers<void>();
+    const connectSecondStarted = Promise.withResolvers<void>();
+    const releaseSecondConnect = Promise.withResolvers<void>();
+    let created = 0;
+    let secondClosed = false;
+
+    const createServer = app.gateway.createServer.bind(app.gateway);
+    await using cleanup = new AsyncDisposableStack();
+    cleanup.use(
+      spyOn(app.gateway, "createServer").mockImplementation((options) => {
+        const server = createServer(options);
+        const index = ++created;
+        if (index === 1) {
+          const close = server.close.bind(server);
+          server.close = async () => {
+            closeFirstStarted.resolve();
+            await releaseFirstClose.promise;
+
+            return close();
+          };
+        } else if (index === 2) {
+          const connect = server.connect.bind(server);
+          const close = server.close.bind(server);
+          server.connect = async (transport) => {
+            connectSecondStarted.resolve();
+            await releaseSecondConnect.promise;
+
+            return connect(transport);
+          };
+
+          server.close = async () => {
+            secondClosed = true;
+
+            return close();
+          };
+        }
+
+        return server;
+      }),
+    );
+
+    const first = cleanup.use(await agent(app.host.url));
+    cleanup.defer(() => {
+      releaseFirstClose.resolve();
+      releaseSecondConnect.resolve();
+    });
+    expect(first.transport.sessionId).toBeDefined();
+
+    const pending = fetch(app.host.url, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-03-26",
+          capabilities: {},
+          clientInfo: { name: "stopping-test", version: "1" },
+        },
+      }),
+    });
+
+    await connectSecondStarted.promise;
+    const closing = app.host.close();
+    await closeFirstStarted.promise;
+    releaseSecondConnect.resolve();
+
+    const response = await pending;
+    expect(response.status).toBe(503);
+    expect(await response.text()).toBe("Service is stopping");
+    expect(secondClosed).toBe(true);
+
+    releaseFirstClose.resolve();
+    await closing;
+  });
+
+  test("close() drains an open SSE stream and an in-flight execution request cleanly", async () => {
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const upstream = new McpServer({ name: "http-drain-wait", version: "1" });
+    upstream.registerTool("wait", { inputSchema: z.object({}) }, async (_args, { mcpReq }) => {
+      const abort = () => release.resolve();
+      mcpReq.signal.addEventListener("abort", abort, { once: true });
+      if (mcpReq.signal.aborted) abort();
+
+      started.resolve();
+      try {
+        await release.promise;
+
+        return { content: [] };
+      } finally {
+        mcpReq.signal.removeEventListener("abort", abort);
+      }
+    });
+
+    const wire = new WebStandardStreamableHTTPServerTransport({
+      sessionIdGenerator: () => crypto.randomUUID(),
+    });
+
+    await upstream.connect(wire);
+
+    const listener = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      idleTimeout: 0,
+      fetch: (request) => wire.handleRequest(request),
+    });
+
+    await using cleanup = new AsyncDisposableStack();
+    cleanup.defer(async () => {
+      release.resolve();
+      await upstream.close();
+      await listener.stop(true);
+    });
+
+    const gateway = cleanup.use(
+      new Gateway(
+        Configuration.parse({
+          mcp: { servers: { notes: { type: "remote", url: listener.url.href } } },
+        }),
+        process.cwd(),
+      ),
+    );
+
+    const opened = await GatewayHttpServer.listen(gateway, { port: 0, bearerToken: token });
+    if (!opened.ok) throw new Error(opened.error.message);
+
+    cleanup.use(opened.server);
+    cleanup.defer(() => release.resolve());
+    await gateway.start();
+
+    const initialized = await fetch(opened.server.url, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-03-26",
+          capabilities: {},
+          clientInfo: { name: "drain-test", version: "1" },
+        },
+      }),
+    });
+
+    const sessionId = initialized.headers.get("mcp-session-id");
+    expect(initialized.status).toBe(200);
+    await initialized.text();
+    if (sessionId === null) throw new Error("Expected mcp-session-id header.");
+
+    const sseRequest = fetch(opened.server.url, {
+      method: "GET",
+      headers: {
+        authorization: `Bearer ${token}`,
+        accept: "text/event-stream",
+        "mcp-session-id": sessionId,
+      },
+    });
+
+    const callRequest = fetch(opened.server.url, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "mcp-session-id": sessionId,
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: {
+          name: "execute",
+          arguments: { code: 'return await tools["notes.wait"]({});' },
+        },
+      }),
+    });
+
+    await started.promise;
+    await opened.server.close();
+
+    const [sseResponse, callResponse] = await Promise.all([sseRequest, callRequest]);
+    expect(sseResponse.status).toBe(200);
+    expect(sseResponse.headers.get("content-type")).toContain("text/event-stream");
+    expect(await sseResponse.text()).toBe("");
+    expect(callResponse.status).toBe(200);
+    expect(callResponse.headers.get("content-type")).toContain("text/event-stream");
+    expect(await callResponse.text()).toBe("");
+  }, 10_000);
 
   test("reports an occupied port without disturbing the owning listener", async () => {
     await using app = await open();

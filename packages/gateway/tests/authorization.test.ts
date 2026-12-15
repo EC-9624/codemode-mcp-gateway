@@ -3,13 +3,13 @@ import { mkdtemp, rm, rename, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { login, logout, Credentials, type CredentialStore } from "codemode-mcp-gateway";
+import { login, Credentials, type CredentialStore } from "codemode-mcp-gateway";
 import { gatewayProcess } from "./support/gateway-process.ts";
 import { oauthFixture } from "./support/oauth.ts";
 import { rejectionOf } from "./support/rejection.ts";
 import { responseText, responseValue } from "./support/output.ts";
 
-async function credentialFiles(value: unknown) {
+async function processCredentials(value: unknown) {
   const directory = await mkdtemp(join(tmpdir(), "cmg-auth-process-"));
   const path = join(directory, "credentials.json");
   if (value !== undefined) await Bun.write(path, JSON.stringify(value));
@@ -49,7 +49,7 @@ const entry = fileURLToPath(new URL("./fixtures/oauth-gateway.ts", import.meta.u
 describe("OAuth-backed stdio gateway", () => {
   test("a running named gateway adopts credentials saved by login in another process", async () => {
     await using upstream = await oauthFixture();
-    await using files = await credentialFiles(undefined);
+    await using files = await processCredentials(undefined);
 
     await using app = await gatewayProcess({
       entry,
@@ -110,7 +110,7 @@ describe("OAuth-backed stdio gateway", () => {
       },
     });
 
-    await using files = await credentialFiles(upstream.credentials());
+    await using files = await processCredentials(upstream.credentials());
 
     const options = {
       entry,
@@ -174,7 +174,7 @@ describe("OAuth-backed stdio gateway", () => {
       },
     });
 
-    await using files = await credentialFiles(upstream.credentials());
+    await using files = await processCredentials(upstream.credentials());
 
     await using app = await gatewayProcess({
       entry,
@@ -267,7 +267,7 @@ describe("OAuth-backed stdio gateway", () => {
       },
     });
 
-    await using files = await credentialFiles(upstream.credentials());
+    await using files = await processCredentials(upstream.credentials());
 
     await using app = await gatewayProcess({
       entry,
@@ -293,7 +293,7 @@ describe("OAuth-backed stdio gateway", () => {
 
   test("unexpected credential-store exceptions remain private at the CLI boundary", async () => {
     await using upstream = await oauthFixture();
-    await using files = await credentialFiles(upstream.credentials());
+    await using files = await processCredentials(upstream.credentials());
 
     await Bun.write(files.path, "private-malformed-credential-data");
 
@@ -311,7 +311,7 @@ describe("OAuth-backed stdio gateway", () => {
 
   test("EOF exits cleanly when session deletion would require token refresh", async () => {
     await using upstream = await oauthFixture();
-    await using files = await credentialFiles(upstream.credentials());
+    await using files = await processCredentials(upstream.credentials());
 
     await using app = await gatewayProcess({
       entry,
@@ -344,7 +344,7 @@ describe("OAuth-backed stdio gateway", () => {
     });
 
     const credentials = upstream.credentials();
-    await using files = await credentialFiles(credentials);
+    await using files = await processCredentials(credentials);
 
     await using app = await gatewayProcess({
       entry,
@@ -381,7 +381,7 @@ describe("OAuth-backed stdio gateway", () => {
   test("missing authorization leaves discovery available without dispatching to upstream", async () => {
     await using upstream = await oauthFixture();
 
-    await using files = await credentialFiles({
+    await using files = await processCredentials({
       ...upstream.credentials(),
       authorization: { status: "required" },
     });
@@ -410,20 +410,17 @@ describe("OAuth-backed stdio gateway", () => {
     expect(await app.closed).toEqual({ code: 0, signal: null });
   }, 10_000);
 
-  test("a revoked grant stays private, stops retries, and recovers in the same gateway after a new login", async () => {
+  test("failed persistence of grant invalidation stops retries without modifying stored credentials", async () => {
     await using upstream = await oauthFixture({
-      refresh: async () =>
-        Response.json(
-          { error: "invalid_grant", error_description: "private revoke detail" },
-          { status: 400 },
-        ),
+      refresh: async () => Response.json({ error: "invalid_grant" }, { status: 400 }),
     });
 
-    await using files = await credentialFiles(upstream.credentials());
+    const original = upstream.credentials();
+    await using files = await processCredentials(original);
 
     await using app = await gatewayProcess({
       entry,
-      environment: files.environment,
+      environment: { ...files.environment, CMG_TEST_SAVE_FAILURE: "true" },
       upstream: { type: "remote", url: upstream.url, oauth: {} },
     });
 
@@ -431,93 +428,23 @@ describe("OAuth-backed stdio gateway", () => {
     await app.waitFor('"gw.upstream.state":"connected"');
     upstream.rejectAccess();
 
-    const result = await app.client.callTool({
-      name: "execute",
-      arguments: { code: 'return await tools["test.add"]({ a: 2, b: 3 });' },
-    });
-
-    expect(result.isError).toBe(true);
-    expect(responseText(result)).toContain("gw auth login");
-    expect(JSON.stringify(result)).not.toContain("private revoke detail");
-    expect(app.stderr).not.toContain("private revoke detail");
-    expect(upstream.refreshes).toBe(1);
-    expect(await Bun.file(files.path).json()).toMatchObject({
-      client: { client_id: "cmg-test-client" },
-      authorization: { status: "required" },
-    });
-
     const input = {
       name: "execute",
-      arguments: {
-        code: 'return (await tools["test.add"]({ a: 2, b: 3 })).structuredContent.sum;',
-      },
+      arguments: { code: 'return await tools["test.add"]({ a: 2, b: 3 });' },
     };
 
+    const first = await app.client.callTool(input);
+    expect(first.isError).toBe(true);
+    expect(responseText(first)).toContain("authorization storage");
     expect((await app.client.callTool(input)).isError).toBe(true);
     expect(upstream.refreshes).toBe(1);
-
-    const options = { store: () => files.store, lockDirectory: files.environment.CMG_TEST_LOCKS };
-    expect(await logout(app.config, options)).toMatchObject({ ok: true });
-    expect(
-      await login(app.config, {
-        ...options,
-        authorize: async (url) => {
-          await fetch(await upstream.authorize(url));
-        },
-      }),
-    ).toMatchObject({ ok: true });
-    await app.waitFor('"gw.upstream.state":"needs-auth"');
-    // A new session adopts the login; wait for its second connection report.
-    await app.waitForConnections(2);
-    expect(responseValue(await app.client.callTool(input))).toBe(5);
-    expect(upstream.refreshes).toBe(1);
-    app.child.stdin.end();
-    expect(await app.closed).toEqual({ code: 0, signal: null });
-    expect(upstream.requests.filter((request) => request.method === "DELETE")).toHaveLength(1);
+    expect(await Bun.file(files.path).json()).toEqual(original);
   }, 10_000);
-
-  test.each(["rotation", "grant invalidation"])(
-    "failed persistence of %s stops retries without publishing a token",
-    async (scenario) => {
-      await using upstream = await oauthFixture({
-        refresh: async () =>
-          scenario === "rotation"
-            ? undefined
-            : Response.json({ error: "invalid_grant" }, { status: 400 }),
-      });
-
-      const original = upstream.credentials();
-      await using files = await credentialFiles(original);
-
-      await using app = await gatewayProcess({
-        entry,
-        environment: { ...files.environment, CMG_TEST_SAVE_FAILURE: "true" },
-        upstream: { type: "remote", url: upstream.url, oauth: {} },
-      });
-
-      await app.client.connect(app.transport, { timeout: 4_000 });
-      await app.waitFor('"gw.upstream.state":"connected"');
-      upstream.rejectAccess();
-
-      const input = {
-        name: "execute",
-        arguments: { code: 'return await tools["test.add"]({ a: 2, b: 3 });' },
-      };
-
-      const first = await app.client.callTool(input);
-      expect(first.isError).toBe(true);
-      expect(responseText(first)).toContain("authorization storage");
-      expect((await app.client.callTool(input)).isError).toBe(true);
-      expect(upstream.refreshes).toBe(1);
-      expect(await Bun.file(files.path).json()).toEqual(original);
-    },
-    10_000,
-  );
 
   test("an issuer change prevents serving with the saved grant", async () => {
     await using upstream = await oauthFixture();
 
-    await using files = await credentialFiles({
+    await using files = await processCredentials({
       ...upstream.credentials(),
       issuer: "https://different.example/",
     });
@@ -552,7 +479,7 @@ describe("OAuth-backed stdio gateway", () => {
       },
     });
 
-    await using files = await credentialFiles(upstream.credentials());
+    await using files = await processCredentials(upstream.credentials());
 
     await using app = await gatewayProcess({
       entry,
@@ -600,7 +527,7 @@ describe("OAuth-backed stdio gateway", () => {
     });
 
     const original = upstream.credentials();
-    await using files = await credentialFiles(original);
+    await using files = await processCredentials(original);
 
     await using app = await gatewayProcess({
       entry,

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, stat, utimes } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, stat, symlink, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -106,6 +106,50 @@ describe("credential ownership fault boundaries", () => {
       "XDG_STATE_HOME must be an absolute path",
     );
   });
+
+  test.each(["", "relative/locks"])(
+    "rejects a relative explicit lock directory %j",
+    async (directory) => {
+      const result = await acquireLease({ id: "notes", url: "https://example.com/mcp" }, directory);
+
+      expect(result).toEqual({
+        ok: false,
+        error: {
+          kind: "invalid",
+          message: "The OAuth lock directory must be an absolute path.",
+        },
+      });
+    },
+  );
+
+  test.each(["", "/"])(
+    "rejects a symlinked lock directory with suffix %j without modifying its target",
+    async (suffix) => {
+      await using cleanup = new AsyncDisposableStack();
+      const root = await mkdtemp(join(tmpdir(), "cmg-symlink-lease-"));
+      cleanup.defer(() => rm(root, { recursive: true, force: true }));
+      const target = join(root, "target");
+      const link = join(root, "locks");
+      await mkdir(target, { mode: 0o700 });
+      await symlink(target, link);
+
+      const result = await acquireLease(
+        { id: "notes", url: "https://example.com/mcp" },
+        link + suffix,
+      );
+
+      expect(result).toEqual({
+        ok: false,
+        error: {
+          kind: "invalid",
+          message:
+            "The OAuth lock directory must be owned by this user, not symlinked, and have mode 0700.",
+        },
+      });
+      expect(await readdir(target)).toEqual([]);
+    },
+  );
+
   test("an older credential read cannot erase a newer snapshot's failed refresh", async () => {
     await using upstream = await oauthFixture({
       refresh: async () => Response.json({ error: "server_error" }, { status: 503 }),
