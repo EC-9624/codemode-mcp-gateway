@@ -50,7 +50,10 @@ await upstreamClient.connect(clientWire);
 const catalog = await createMcpCatalog(upstreamClient);
 
 // The installed MCP package indexes advertised input properties as well as names/descriptions.
-deepEqual(catalog.search("b").map((tool) => tool.name), ["add"]);
+deepEqual(
+  catalog.search("b").map((tool) => tool.name),
+  ["add"],
+);
 
 const executor = new CodeExecutor();
 const tools = { ...catalog.tools, ...createDiscoveryTools(catalog) };

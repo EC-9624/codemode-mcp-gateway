@@ -156,9 +156,9 @@ function evaluate(corpus: readonly SearchTool[], judgments: readonly SearchJudgm
       baselineCorrect: negatives.filter((result) => result.baseline.top5.length === 0).length,
       currentCorrect: negatives.filter((result) => result.current.top5.length === 0).length,
     },
-    regressions: answerable
-      .filter((result) => result.current.ndcgAt5 + 1e-12 < result.baseline.ndcgAt5)
-      .map((result) => result.name),
+    regressions: answerable.flatMap((result) =>
+      result.current.ndcgAt5 + 1e-12 < result.baseline.ndcgAt5 ? [result.name] : [],
+    ),
     results,
   };
 }
@@ -168,17 +168,21 @@ function legacySearch(corpus: readonly SearchTool[], query: string): string[] {
   const terms = [...new Set(query.toLowerCase().trim().split(/\s+/u).filter(Boolean))];
 
   return corpus
-    .map((tool) => {
+    .flatMap((tool) => {
       const name = tool.name.toLowerCase();
       const text = `${name} ${tool.description.toLowerCase()}`;
+      const score = terms.filter((term) => text.includes(term)).length;
 
-      return {
-        name: tool.name,
-        nameScore: terms.filter((term) => name.includes(term)).length,
-        score: terms.filter((term) => text.includes(term)).length,
-      };
+      if (score === 0) return [];
+
+      return [
+        {
+          name: tool.name,
+          nameScore: terms.filter((term) => name.includes(term)).length,
+          score,
+        },
+      ];
     })
-    .filter((match) => match.score > 0)
     .sort((a, b) => b.nameScore - a.nameScore || b.score - a.score)
     .map((match) => match.name);
 }
