@@ -32,20 +32,19 @@ export const PRELUDE_SOURCE = `((dispatch, toolNamesJson) => {
       }
 
       const callId = nextCallId;
-      // Control records have no prototype: guest toJSON hooks must not rewrite the envelope.
+      // Control records have no prototype: guest toJSON hooks must not rewrite the header.
       const call = create(null);
       call.type = "call";
       call.callId = callId;
       call.name = name;
-      call.argsJson = argsJson === undefined ? null : argsJson;
-      const json = stringify(call);
+      const headerJson = stringify(call);
 
       return decodeResult(new PromiseCtor((resolve, reject) => {
         const entry = create(null);
         entry.resolve = resolve;
         entry.reject = reject;
         apply(set, pending, [callId, entry]);
-        if (dispatch(json)) nextCallId++;
+        if (dispatch(headerJson, argsJson)) nextCallId++;
         else apply(remove, pending, [callId]);
       }));
     };
@@ -61,16 +60,16 @@ export const PRELUDE_SOURCE = `((dispatch, toolNamesJson) => {
       }
       return json ?? "null";
     },
-    settle(json) {
-      const reply = parse(json);
+    settle(headerJson, payloadJson) {
+      const reply = parse(headerJson);
       const entry = apply(get, pending, [reply.callId]);
       if (entry === undefined) throw new ErrorCtor("Unknown guest tool reply.");
       apply(remove, pending, [reply.callId]);
-      if (!reply.result.ok) {
-        entry.reject(new ErrorCtor(reply.result.error.message));
+      if (!reply.ok) {
+        entry.reject(new ErrorCtor(reply.message));
         return;
       }
-      entry.resolve(reply.result.json === null ? undefined : reply.result.json);
+      entry.resolve(payloadJson);
     },
   };
 })`;

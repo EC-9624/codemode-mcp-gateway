@@ -1,4 +1,4 @@
-import { type QuickJSContext } from "quickjs-emscripten";
+import type { QuickJSContext } from "quickjs-emscripten-core";
 import { getQuickJS } from "./quickjs.ts";
 import { DEFAULT_LIMITS, type ExecutionLimits } from "./limits.ts";
 

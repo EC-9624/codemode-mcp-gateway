@@ -123,7 +123,7 @@ describe("total deadline", () => {
 
     const sandbox = new CodeExecutor({
       timeoutMs: 10000,
-      totalTimeoutMs: 1000,
+      totalTimeoutMs: 80,
       tools: {
         read: (_args, { signal }) => {
           signals.push(signal);
@@ -148,7 +148,7 @@ describe("total deadline", () => {
     expect(report).toEqual({
       result: {
         ok: false,
-        error: { kind: "timeout", message: "Execution exceeded the 1000 ms total limit." },
+        error: { kind: "timeout", message: "Execution exceeded the 80 ms total limit." },
       },
       calls: [{ callId: 1, name: "read", status: "interrupted", reason: "timeout" }],
     });
@@ -289,7 +289,7 @@ describe("host responsiveness", () => {
       const result = (
         await new CodeExecutor().execute(`
         const started = Date.now();
-        while (Date.now() - started < 400) {}
+        while (Date.now() - started < 150) {}
         return { started, ended: Date.now() };
       `)
       ).result;

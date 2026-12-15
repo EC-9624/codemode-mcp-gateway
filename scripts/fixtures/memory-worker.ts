@@ -50,8 +50,9 @@ if (workerData === "wasm") {
 }
 
 if (workerData === "quickjs") {
-  const { getQuickJS } = await import("quickjs-emscripten");
-  const quickJS = await getQuickJS();
+  const { newQuickJSWASMModuleFromVariant } = await import("quickjs-emscripten-core");
+  const { default: releaseSync } = await import("@jitl/quickjs-wasmfile-release-sync");
+  const quickJS = await newQuickJSWASMModuleFromVariant(releaseSync);
   const vm = quickJS.newContext();
   {
     // newContext owns its associated runtime; dispose the value before both.

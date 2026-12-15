@@ -3,4 +3,7 @@
 // context that crashes runtime disposal. Our patch refreshes views before access.
 // The build bundles this entry so standalone installs receive the fix too.
 // Replace the patch with a reviewed fixed release; see patches/README.md (#240, #248).
-export { getQuickJS } from "quickjs-emscripten";
+import { memoizePromiseFactory, newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core";
+import releaseSync from "@jitl/quickjs-wasmfile-release-sync";
+
+export const getQuickJS = memoizePromiseFactory(() => newQuickJSWASMModuleFromVariant(releaseSync));

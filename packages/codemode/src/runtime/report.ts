@@ -1,4 +1,4 @@
-import { type CallOutcome, type InterruptionReason } from "../types.ts";
+import type { CallOutcome, InterruptionReason } from "../types.ts";
 
 type PendingCall = { readonly callId: number; readonly name: string; readonly status: "pending" };
 

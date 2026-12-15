@@ -303,6 +303,27 @@ describe("validateTool", () => {
     expect(result).toEqual(ToolResult.failure("Invalid arguments: /a~1b~0c/0: Invalid field."));
     expect(calls).toBe(0);
   });
+
+  test("includes the optional tool name in validation failure messages", async () => {
+    let calls = 0;
+
+    const tool = validateTool(
+      z.object({ id: z.number({ error: "Expected a number." }) }),
+      () => {
+        calls++;
+
+        return ToolResult.success();
+      },
+      "billing.create",
+    );
+
+    const result = await tool({ id: "bad" }, { signal: new AbortController().signal });
+
+    expect(result).toEqual(
+      ToolResult.failure('Invalid arguments for "billing.create": /id: Expected a number.'),
+    );
+    expect(calls).toBe(0);
+  });
 });
 
 describe("validated-tool failure boundaries", () => {

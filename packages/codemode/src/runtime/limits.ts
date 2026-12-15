@@ -3,14 +3,20 @@ import { SandboxLimits } from "../limits.ts";
 /** Longer delays overflow host timers, which then fire immediately; sizes and counts share the range. */
 export const MAX_LIMIT = SandboxLimits.totalTimeoutMs.maximum;
 
+const EXECUTION_LIMIT_KEYS = [
+  "timeoutMs",
+  "memoryLimitBytes",
+  "maxStackSizeBytes",
+  "maxSourceBytes",
+  "maxOutputBytes",
+  "maxToolCalls",
+  "maxConcurrentToolCalls",
+] as const satisfies readonly (keyof typeof SandboxLimits)[];
+
 export type ExecutionLimits = {
-  readonly timeoutMs: number | undefined;
-  readonly memoryLimitBytes: number;
-  readonly maxStackSizeBytes: number;
-  readonly maxSourceBytes: number;
-  readonly maxOutputBytes: number;
-  readonly maxToolCalls: number;
-  readonly maxConcurrentToolCalls: number;
+  readonly [K in (typeof EXECUTION_LIMIT_KEYS)[number]]: K extends "timeoutMs"
+    ? number | undefined
+    : number;
 };
 
 export const DEFAULT_LIMITS: ExecutionLimits = {
@@ -23,25 +29,16 @@ export const DEFAULT_LIMITS: ExecutionLimits = {
   maxConcurrentToolCalls: SandboxLimits.maxConcurrentToolCalls.default,
 };
 
-const MAXIMUM_LIMITS = {
-  timeoutMs: SandboxLimits.timeoutMs.maximum,
-  memoryLimitBytes: SandboxLimits.memoryLimitBytes.maximum,
-  maxStackSizeBytes: SandboxLimits.maxStackSizeBytes.maximum,
-  maxSourceBytes: SandboxLimits.maxSourceBytes.maximum,
-  maxOutputBytes: SandboxLimits.maxOutputBytes.maximum,
-  maxToolCalls: SandboxLimits.maxToolCalls.maximum,
-  maxConcurrentToolCalls: SandboxLimits.maxConcurrentToolCalls.maximum,
-} satisfies Record<keyof ExecutionLimits, number>;
-
 export function isPositiveInt(value: unknown, maximum = MAX_LIMIT): value is number {
   return typeof value === "number" && Number.isInteger(value) && value > 0 && value <= maximum;
 }
 
 /** Returns the first field outside its range, in declaration order. */
 export function findInvalidLimit(limits: Readonly<Record<string, unknown>>) {
-  for (const [name, maximum] of Object.entries(MAXIMUM_LIMITS)) {
+  for (const name of EXECUTION_LIMIT_KEYS) {
     if (name === "timeoutMs" && limits[name] === undefined) continue;
 
+    const maximum = SandboxLimits[name].maximum;
     if (!isPositiveInt(limits[name], maximum)) return { name, maximum };
   }
 

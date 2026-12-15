@@ -1,9 +1,9 @@
-import { type QuickJSContext, type Scope } from "quickjs-emscripten";
+import type { QuickJSContext } from "quickjs-emscripten-core";
 import { DEFAULT_LIMITS } from "../../src/runtime/limits.ts";
 import { executeEngine } from "../../src/runtime/engine.ts";
 import { callTool, serializeToolResult, type SandboxTool } from "../../src/tools.ts";
 import { installGuestToolBridge } from "../../src/runtime/guest-bridge.ts";
-import { type ToolCallLimits } from "../../src/runtime/budget.ts";
+import type { ToolCallLimits } from "../../src/runtime/budget.ts";
 import { interruptFlag } from "./workers.ts";
 
 export function executeLocally(
@@ -24,7 +24,7 @@ export function executeLocally(
 export function installLocalToolBridge(
   vm: QuickJSContext,
   tools: Readonly<Record<string, SandboxTool>>,
-  scope: Scope,
+  scope: DisposableStack,
   limits: ToolCallLimits = DEFAULT_LIMITS,
 ) {
   const registry = new Map(Object.entries(tools));
@@ -37,10 +37,10 @@ export function installLocalToolBridge(
       const tool = registry.get(call.name);
       if (!tool) throw new Error("Test bridge referenced an unknown tool.");
 
-      const args: unknown = call.argsJson === null ? undefined : JSON.parse(call.argsJson);
+      const args: unknown = call.argsJson === undefined ? undefined : JSON.parse(call.argsJson);
       void callTool(tool, args, context)
         .then((result) => {
-          if (!scope.alive) return;
+          if (scope.disposed) return;
 
           bridge.receive({
             type: "tool-result",

@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { Scope, type QuickJSContext } from "quickjs-emscripten";
+import type { QuickJSContext } from "quickjs-emscripten-core";
 import { DEFAULT_LIMITS } from "../src/runtime/limits.ts";
 import { createVm } from "../src/runtime/vm.ts";
 import { ToolResult } from "@codemode-mcp-gateway/codemode";
@@ -17,12 +17,12 @@ import { interruptFlag } from "./support/workers.ts";
 
 describe("guest tool bridge", () => {
   test.each([
-    ["an unknown tool", [{ type: "call", callId: 1, name: "unknown", argsJson: null }], 0],
+    ["an unknown tool", [{ type: "call", callId: 1, name: "unknown" }], 0],
     [
       "a replayed ID",
       [
-        { type: "call", callId: 1, name: "read", argsJson: null },
-        { type: "call", callId: 1, name: "read", argsJson: null },
+        { type: "call", callId: 1, name: "read" },
+        { type: "call", callId: 1, name: "read" },
       ],
       1,
     ],
@@ -30,7 +30,7 @@ describe("guest tool bridge", () => {
     let dispatched = 0;
 
     using vm = await createVm();
-    using scope = new Scope();
+    using scope = new DisposableStack();
 
     const bridge = installGuestToolBridge(
       vm,
@@ -59,21 +59,21 @@ describe("guest tool bridge", () => {
 
   test("settles a guest promise once and rejects a duplicate host reply", async () => {
     using vm = await createVm();
-    using scope = new Scope();
+    using scope = new DisposableStack();
     const bridge = installGuestToolBridge(vm, ["read"], () => {}, scope, DEFAULT_LIMITS);
     prepareTools(vm, bridge);
     using settlement = spyOn(vm, "callFunction");
 
     using started = vm.evalCode("tools.read();");
     expect(started.error).toBeUndefined();
-    expect(bridge.pendingCalls.size).toBe(1);
+    expect(bridge.pendingCallCount).toBe(1);
     const changed = bridge.changeSignal;
     const reply = { type: "tool-result", callId: 1, result: { ok: true, json: "42" } } as const;
     bridge.receive(reply);
     await changed;
     bridge.receive(reply);
 
-    expect(bridge.pendingCalls.size).toBe(0);
+    expect(bridge.pendingCallCount).toBe(0);
     expect(settlement).toHaveBeenCalledTimes(1);
     expect(bridge.failure).toEqual({
       kind: "error",
@@ -83,7 +83,7 @@ describe("guest tool bridge", () => {
 
   test("treats a guest settlement exception as terminal infrastructure failure without retry", async () => {
     using vm = await createVm();
-    using scope = new Scope();
+    using scope = new DisposableStack();
     const bridge = installGuestToolBridge(vm, ["read"], () => {}, scope, DEFAULT_LIMITS);
 
     using api = vm
@@ -93,9 +93,7 @@ describe("guest tool bridge", () => {
     bridge.attach(api);
     vm.setProp(vm.global, "send", bridge.dispatcher);
 
-    using started = vm.evalCode(
-      'send(JSON.stringify({ type: "call", callId: 1, name: "read", argsJson: null }));',
-    );
+    using started = vm.evalCode('send(JSON.stringify({ type: "call", callId: 1, name: "read" }));');
 
     expect(started.error).toBeUndefined();
     using settlement = spyOn(vm, "callFunction");
@@ -116,7 +114,7 @@ describe("guest tool bridge", () => {
 
   test("ignores late replies after disposing the owned bridge handles", async () => {
     using vm = await createVm();
-    const scope = new Scope();
+    const scope = new DisposableStack();
     const bridge = installGuestToolBridge(vm, ["read"], () => {}, scope, DEFAULT_LIMITS);
     try {
       prepareTools(vm, bridge);
@@ -136,9 +134,15 @@ describe("guest tool bridge", () => {
     expect(bridge.failure).toBeUndefined();
   });
 
-  test("rejects a corrupt guest envelope before host dispatch", async () => {
+  test.each([
+    ["malformed header", 'send("not JSON");'],
+    [
+      "non-string arguments payload",
+      'send(JSON.stringify({ type: "call", callId: 1, name: "echo" }), 123);',
+    ],
+  ] as const)("rejects a corrupt guest %s before host dispatch", async (_name, code) => {
     using vm = await createVm();
-    using scope = new Scope();
+    using scope = new DisposableStack();
     let calls = 0;
 
     const bridge = installLocalToolBridge(
@@ -155,7 +159,7 @@ describe("guest tool bridge", () => {
 
     vm.setProp(vm.global, "send", bridge.dispatcher);
 
-    using result = vm.evalCode('send("not JSON");');
+    using result = vm.evalCode(code);
 
     expect(result.error).toBeUndefined();
     expect(bridge.failure).toEqual({
@@ -163,7 +167,7 @@ describe("guest tool bridge", () => {
       error: new Error("Sandbox guest sent an invalid tool call."),
     });
     expect(calls).toBe(0);
-    expect(bridge.pendingCalls.size).toBe(0);
+    expect(bridge.pendingCallCount).toBe(0);
   });
 
   test.each([
@@ -173,7 +177,7 @@ describe("guest tool bridge", () => {
     "propagates %s failure without retrying settlement as a tool rejection",
     async (method, response) => {
       using vm = await createVm();
-      using scope = new Scope();
+      using scope = new DisposableStack();
       const bridge = installLocalToolBridge(vm, { answer: () => response }, scope);
       prepareTools(vm, bridge);
       const failure = new Error("VM infrastructure failed");

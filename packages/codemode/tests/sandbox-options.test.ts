@@ -83,6 +83,14 @@ describe("CodeExecutor", () => {
         },
       }),
     },
+    {
+      name: "exception observer",
+      options: (cause: Error): ExecuteOptions => ({
+        get onToolException(): never {
+          throw cause;
+        },
+      }),
+    },
   ])(
     "a per-execution $name getter failure preserves its cause and releases admission without a worker",
     async ({ options }) => {

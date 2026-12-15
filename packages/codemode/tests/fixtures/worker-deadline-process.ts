@@ -48,7 +48,7 @@ try {
       },
     },
     timeoutMs: 10000,
-    totalTimeoutMs: 500,
+    totalTimeoutMs: 150,
   }).execute("tools.started(); while (true) {}");
 
   console.log(

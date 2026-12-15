@@ -7,29 +7,6 @@ const request = WorkerStartupData.decode(workerData);
 if (!request.ok) throw new Error(request.message);
 
 switch (request.value.code) {
-  case "invalid-response":
-    parentPort.postMessage({
-      type: "completed",
-      result: { ok: false, error: { kind: "unknown" } },
-    });
-    break;
-  case "execution-failure":
-    parentPort.postMessage({ type: "failed", reason: "execution" } satisfies WorkerToMainMessage);
-    break;
-  case "request-failure":
-    parentPort.postMessage({ type: "failed", reason: "request" } satisfies WorkerToMainMessage);
-    break;
-  case "crash":
-    throw new Error("Private fixture failure details");
-  case "close":
-    process.exit(1);
-  case "duplicate":
-    parentPort.postMessage({
-      type: "completed",
-      result: { ok: true, value: 42 },
-    } satisfies WorkerToMainMessage);
-    parentPort.postMessage({ type: "failed", reason: "execution" } satisfies WorkerToMainMessage);
-    break;
   case "idle":
     setInterval(() => {}, 1000);
     break;

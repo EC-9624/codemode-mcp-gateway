@@ -1,4 +1,4 @@
-import { type SandboxTool } from "./tools.ts";
+import type { SandboxTool } from "./tools.ts";
 
 export type ToolCallLimit = {
   kind: "limit";

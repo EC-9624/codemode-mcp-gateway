@@ -1,11 +1,11 @@
 import { Worker } from "node:worker_threads";
 import { Buffer } from "node:buffer";
-import { type ExecuteOptions, type ExecutionReport, type SandboxOptions } from "./types.ts";
-import { type SandboxTool } from "./tools.ts";
+import type { ExecuteOptions, ExecutionReport, SandboxOptions } from "./types.ts";
+import type { SandboxTool } from "./tools.ts";
 import { SandboxExecutionError } from "./errors.ts";
 import { resolveOptions, type ResolvedOptions } from "./runtime/options.ts";
 import { cancelled, WorkerExecution, type WorkerControl } from "./runtime/execution.ts";
-import { type WorkerStartupData } from "./runtime/protocol.ts";
+import type { WorkerStartupData } from "./runtime/protocol.ts";
 
 /** Owns fixed policy and default tools. Each execution gets its own tool snapshot, worker, and VM. */
 export class CodeExecutor {
@@ -76,34 +76,31 @@ export class CodeExecutor {
     this.activeExecutions++;
     let worker: Worker | undefined;
     try {
+      let tools: ReadonlyMap<string, SandboxTool>;
+      let onToolException: ExecuteOptions["onToolException"];
       try {
         options.onAdmitted?.();
-      } catch (cause) {
-        throw new SandboxExecutionError([], cause);
-      }
-
-      let tools: ReadonlyMap<string, SandboxTool>;
-      try {
         const supplied = options.tools;
         tools = supplied === undefined ? this.tools : new Map(Object.entries(supplied));
+        onToolException = options.onToolException ?? this.options.onToolException;
       } catch (cause) {
         throw new SandboxExecutionError([], cause);
       }
 
+      if (signal?.aborted) return { result: cancelled(), calls: [] };
+
       const totalTimeoutMs = this.options.totalTimeoutMs;
-      const onToolException = options.onToolException ?? this.options.onToolException;
 
       const control: WorkerControl = {
-        ...(onToolException === undefined ? {} : { onToolException }),
-        ...(totalTimeoutMs === undefined
-          ? {}
-          : {
-              deadline: {
+        onToolException,
+        deadline:
+          totalTimeoutMs === undefined
+            ? undefined
+            : {
                 timeoutMs: totalTimeoutMs,
                 expiresAt: performance.now() + totalTimeoutMs,
               },
-            }),
-        ...(signal === undefined ? {} : { signal }),
+        signal,
         // A busy QuickJS worker cannot process cancellation messages. Its interrupt
         // handler polls this shared flag: 0 = continue, 1 = request interruption.
         interrupt: new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)),

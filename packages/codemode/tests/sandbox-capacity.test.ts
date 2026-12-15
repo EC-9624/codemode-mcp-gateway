@@ -27,6 +27,25 @@ describe("CodeExecutor execution capacity", () => {
     expect(sandbox.activeExecutionCount).toBe(0);
   });
 
+  test("cancels without starting a worker when onAdmitted synchronously aborts the signal", async () => {
+    const controller = new AbortController();
+    const sandbox = new CodeExecutor({ maxConcurrentExecutions: 1 });
+    using registration = spyOn(Worker.prototype, "on");
+
+    const cancelled = await sandbox.execute("return 42;", {
+      signal: controller.signal,
+      onAdmitted: () => controller.abort(),
+    });
+
+    expect(cancelled).toEqual({
+      result: { ok: false, error: { kind: "cancelled", message: "Execution cancelled." } },
+      calls: [],
+    });
+    expect(registration).not.toHaveBeenCalled();
+    expect(sandbox.activeExecutionCount).toBe(0);
+    expect((await sandbox.execute("return 7;")).result).toEqual({ ok: true, value: 7 });
+  });
+
   test("holds admission across per-execution tool snapshots until worker cleanup completes", async () => {
     using captured = captureWorker();
     const sandbox = new CodeExecutor({ maxConcurrentExecutions: 1 });

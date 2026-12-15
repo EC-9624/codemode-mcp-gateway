@@ -21,7 +21,6 @@ event sequence its own test. Support code owns mechanics, not scenario decisions
 | `sandbox-deadlines.test.ts`        | Guest/total deadlines, error conversion, host work/waits, responsiveness                    |
 | `sandbox-worker.test.ts`           | Public infrastructure rejection, malformed worker traffic, independent host admission       |
 | `sandbox-lifecycle-faults.test.ts` | Public outcome selection, reentrant events, held cleanup, cleanup failure                   |
-| `catalog.test.ts`                  | Metadata, search/ranking, snapshots, descriptive schemas, discovery composition             |
 | `tools.test.ts`                    | Standard Schema validation, transforms, metadata export, cancellation, composition          |
 
 `sandbox-worker` and `sandbox-lifecycle-faults` call `CodeExecutor.execute`, not
@@ -61,9 +60,6 @@ that a native resource was disposed, so those assertions are retained explicitly
 | Shared execution instance and mixed ordinary-value assertions                                                   | `sandbox`: local setup, named return/thenable variations, separate ordinary-object and primitive scenarios |
 | Error-conversion timeout in basic execution                                                                     | `sandbox-deadlines`: message-getter and toJSON cases                                                       |
 | Host-global exclusion in basic execution                                                                        | `sandbox-boundary`: “does not expose host APIs to guest code”                                              |
-| Search ranking mixed with name-only, blank, and unmatched queries                                               | Separate `catalog` cases with the original expected ranking retained                                       |
-| Independent catalogs mixed with inherited definitions                                                           | Separate `catalog` independence and inherited-entry cases                                                  |
-| Discovery unknown-name failure mixed with empty search                                                          | Separate `catalog` callback cases                                                                          |
 | Omitted native arguments accepted and rejected in one script                                                    | `tools`: accepted undefined through execute; object-required rejection through validateTool                |
 | Validation, transformation, metadata, and privacy                                                               | `tools`, grouped by public definition/validation/composition responsibility                                |
 

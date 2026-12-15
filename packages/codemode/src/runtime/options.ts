@@ -1,12 +1,6 @@
-import {
-  DEFAULT_LIMITS,
-  findInvalidLimit,
-  isPositiveInt,
-  MAX_LIMIT,
-  type ExecutionLimits,
-} from "./limits.ts";
-import { type SandboxOptions, type ToolException } from "../types.ts";
 import { SandboxLimits } from "../limits.ts";
+import type { SandboxOptions, ToolException } from "../types.ts";
+import { isPositiveInt, type ExecutionLimits } from "./limits.ts";
 
 /** Fixed, validated configuration. Cancellation belongs to each execution. */
 export type ResolvedOptions = {
@@ -18,49 +12,47 @@ export type ResolvedOptions = {
 
 /** Apply built-in defaults and validate once, before reading tool bindings. */
 export function resolveOptions(options: SandboxOptions): ResolvedOptions {
-  const fallback = DEFAULT_LIMITS;
-
-  const limits = {
-    timeoutMs: orDefault(options.timeoutMs, fallback.timeoutMs),
-    memoryLimitBytes: orDefault(options.memoryLimitBytes, fallback.memoryLimitBytes),
-    maxStackSizeBytes: orDefault(options.maxStackSizeBytes, fallback.maxStackSizeBytes),
-    maxSourceBytes: orDefault(options.maxSourceBytes, fallback.maxSourceBytes),
-    maxOutputBytes: orDefault(options.maxOutputBytes, fallback.maxOutputBytes),
-    maxToolCalls: orDefault(options.maxToolCalls, fallback.maxToolCalls),
-    maxConcurrentToolCalls: orDefault(
-      options.maxConcurrentToolCalls,
-      fallback.maxConcurrentToolCalls,
-    ),
-  } satisfies ExecutionLimits;
-
-  const invalid = findInvalidLimit(limits);
-  if (invalid !== undefined) {
-    throw new RangeError(`${invalid.name} must be an integer from 1 to ${invalid.maximum}.`);
-  }
-
-  const totalTimeoutMs = options.totalTimeoutMs;
-  if (totalTimeoutMs !== undefined && !isPositiveInt(totalTimeoutMs)) {
-    throw new RangeError(`totalTimeoutMs must be an integer from 1 to ${MAX_LIMIT}.`);
-  }
-
-  const maxConcurrentExecutions = orDefault(
-    options.maxConcurrentExecutions,
-    SandboxLimits.maxConcurrentExecutions.default,
-  );
-
-  if (!isPositiveInt(maxConcurrentExecutions)) {
-    throw new RangeError(`maxConcurrentExecutions must be an integer from 1 to ${MAX_LIMIT}.`);
-  }
+  const limits: ExecutionLimits = {
+    timeoutMs: resolveOptionalLimit(options, "timeoutMs"),
+    memoryLimitBytes: resolveRequiredLimit(options, "memoryLimitBytes"),
+    maxStackSizeBytes: resolveRequiredLimit(options, "maxStackSizeBytes"),
+    maxSourceBytes: resolveRequiredLimit(options, "maxSourceBytes"),
+    maxOutputBytes: resolveRequiredLimit(options, "maxOutputBytes"),
+    maxToolCalls: resolveRequiredLimit(options, "maxToolCalls"),
+    maxConcurrentToolCalls: resolveRequiredLimit(options, "maxConcurrentToolCalls"),
+  };
 
   return {
     limits,
-    totalTimeoutMs,
-    maxConcurrentExecutions,
+    totalTimeoutMs: resolveOptionalLimit(options, "totalTimeoutMs"),
+    maxConcurrentExecutions: resolveRequiredLimit(options, "maxConcurrentExecutions"),
     onToolException: options.onToolException,
   };
 }
 
-/** Unlike `??`, keeps a JavaScript caller's null so validation rejects it. */
-function orDefault<T>(value: T | undefined, fallback: T): T {
-  return value === undefined ? fallback : value;
+type OptionalLimitKey = "timeoutMs" | "totalTimeoutMs";
+type RequiredLimitKey = Exclude<keyof typeof SandboxLimits, OptionalLimitKey>;
+
+/** Read once and preserve a JavaScript caller's null so validation rejects it. */
+function resolveRequiredLimit(options: SandboxOptions, name: RequiredLimitKey): number {
+  const raw = options[name];
+  const value = raw === undefined ? SandboxLimits[name].default : raw;
+  const maximum = SandboxLimits[name].maximum;
+  if (!isPositiveInt(value, maximum)) {
+    throw new RangeError(`${name} must be an integer from 1 to ${maximum}.`);
+  }
+
+  return value;
+}
+
+function resolveOptionalLimit(options: SandboxOptions, name: OptionalLimitKey): number | undefined {
+  const value = options[name];
+  if (value === undefined) return undefined;
+
+  const maximum = SandboxLimits[name].maximum;
+  if (!isPositiveInt(value, maximum)) {
+    throw new RangeError(`${name} must be an integer from 1 to ${maximum}.`);
+  }
+
+  return value;
 }

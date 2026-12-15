@@ -235,6 +235,33 @@ describe("CodeExecutor reports", () => {
     expect(exceptions[0]?.cause).toBe(cause);
   });
 
+  test("reports an explicit undefined failure cause while omitting cause-less failures", async () => {
+    const exceptions: ToolException[] = [];
+
+    const report = await new CodeExecutor({
+      tools: {
+        withUndefinedCause: () => ToolResult.failure("With cause", { cause: undefined }),
+        withoutCause: () => ToolResult.failure("Without cause"),
+      },
+      onToolException: (exception) => exceptions.push(exception),
+    }).execute(`
+      const messages = [];
+      for (const name of ["withUndefinedCause", "withoutCause"]) {
+        try { await tools[name](); } catch (error) { messages.push(error.message); }
+      }
+      return messages;
+    `);
+
+    expect(report).toEqual({
+      result: { ok: true, value: ["With cause", "Without cause"] },
+      calls: [
+        { callId: 1, name: "withUndefinedCause", status: "completed" },
+        { callId: 2, name: "withoutCause", status: "completed" },
+      ],
+    });
+    expect(exceptions).toEqual([{ callId: 1, name: "withUndefinedCause", cause: undefined }]);
+  });
+
   test("does not report tool exceptions thrown after cancellation ends the execution", async () => {
     const controller = new AbortController();
     const started = Promise.withResolvers<void>();

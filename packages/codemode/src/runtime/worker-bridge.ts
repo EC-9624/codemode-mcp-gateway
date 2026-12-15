@@ -1,16 +1,16 @@
-import { type MessagePort } from "node:worker_threads";
-import { type QuickJSContext, type Scope } from "quickjs-emscripten";
+import type { MessagePort } from "node:worker_threads";
+import type { QuickJSContext } from "quickjs-emscripten-core";
 import { listen } from "./listener.ts";
 import { installGuestToolBridge } from "./guest-bridge.ts";
-import { type WorkerToMainMessage } from "./protocol.ts";
-import { type ToolCallLimits } from "./budget.ts";
+import type { WorkerToMainMessage } from "./protocol.ts";
+import type { ToolCallLimits } from "./budget.ts";
 
 /** The worker owns transport listeners; promises and resolvers remain in the guest. */
 export function installWorkerToolBridge(
   context: QuickJSContext,
   toolNames: readonly string[],
   port: MessagePort,
-  scope: Scope,
+  scope: DisposableStack,
   cleanup: DisposableStack,
   limits: ToolCallLimits,
 ) {
@@ -23,7 +23,7 @@ export function installWorkerToolBridge(
         type: "tool-call",
         callId: call.callId,
         name: call.name,
-        argsJson: call.argsJson ?? undefined,
+        argsJson: call.argsJson,
       } satisfies WorkerToMainMessage);
     },
     scope,

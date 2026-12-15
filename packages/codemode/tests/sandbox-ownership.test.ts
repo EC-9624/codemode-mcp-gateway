@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
-import { getQuickJS, type QuickJSHandle } from "quickjs-emscripten";
+import type { QuickJSHandle } from "quickjs-emscripten-core";
 import { Parser } from "acorn";
+import { getQuickJS } from "../src/runtime/quickjs.ts";
 import { DEFAULT_LIMITS } from "../src/runtime/limits.ts";
 import { ToolResult, type SandboxResult } from "@codemode-mcp-gateway/codemode";
 import { executeEngine } from "../src/runtime/engine.ts";
@@ -109,10 +110,11 @@ test("disposes execution resources when the prelude cannot compile", async () =>
     ),
   );
 
-  expect(failure.reason).toBeInstanceOf(Error);
-  if (failure.reason instanceof Error) {
-    expect(failure.reason.message).toBe("Sandbox prelude initialization failed.");
+  if (!(failure.reason instanceof Error)) {
+    throw new Error("Expected prelude initialization failure to be an Error.");
   }
+
+  expect(failure.reason.message).toBe("Sandbox prelude initialization failed.");
 
   expectDisposedExecution(resources);
 });
@@ -140,10 +142,11 @@ test("rejects prelude factory invocation failure and disposes execution resource
     ),
   );
 
-  expect(failure.reason).toBeInstanceOf(Error);
-  if (failure.reason instanceof Error) {
-    expect(failure.reason.message).toBe("Sandbox prelude initialization failed.");
+  if (!(failure.reason instanceof Error)) {
+    throw new Error("Expected prelude initialization failure to be an Error.");
   }
+
+  expect(failure.reason.message).toBe("Sandbox prelude initialization failed.");
 
   expectDisposedExecution(resources);
 });
@@ -194,6 +197,64 @@ test("preserves timeout classification while encoding a thrown string", async ()
   expect(result).toEqual({
     ok: false,
     error: { kind: "timeout", message: "Execution exceeded the 100 ms limit." },
+  });
+  expectDisposedExecution(resources);
+});
+
+test("preserves timeout classification during tool-reply settlement and disposes resources", async () => {
+  const resources: ExecutionResources[] = [];
+
+  const result = await executeEngine(
+    "return await tools.read();",
+    { ...DEFAULT_LIMITS, timeoutMs: 50 },
+    (vm, scope) => {
+      resources.push({ vm, scope });
+
+      // Allow prelude tool-name parsing, then stall captured JSON.parse inside settle() until deadline.
+      using prepared = vm.evalCode(`
+        const parse = JSON.parse;
+        let calls = 0;
+        JSON.parse = (text) => {
+          if (++calls === 2) while (true) {}
+          return parse(text);
+        };
+      `);
+
+      expect(prepared.error).toBeUndefined();
+
+      return installLocalToolBridge(vm, { read: () => ToolResult.success(42) }, scope);
+    },
+    interruptFlag(),
+  );
+
+  expect(result).toEqual({
+    ok: false,
+    error: { kind: "timeout", message: "Execution exceeded the 50 ms limit." },
+  });
+  expectDisposedExecution(resources);
+});
+
+test("classifies guest OOM during tool-reply settlement as a script error and disposes resources", async () => {
+  const resources: ExecutionResources[] = [];
+
+  const result = await executeEngine(
+    "return await tools.read();",
+    { ...DEFAULT_LIMITS, memoryLimitBytes: 512 * 1024, timeoutMs: 1000 },
+    (vm, scope) => {
+      resources.push({ vm, scope });
+
+      return installLocalToolBridge(
+        vm,
+        { read: () => ToolResult.success("x".repeat(1024 * 1024)) },
+        scope,
+      );
+    },
+    interruptFlag(),
+  );
+
+  expect(result).toEqual({
+    ok: false,
+    error: { kind: "script", message: "out of memory" },
   });
   expectDisposedExecution(resources);
 });

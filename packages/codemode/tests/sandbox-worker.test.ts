@@ -16,7 +16,7 @@ describe("CodeExecutor worker failures", () => {
       maxToolCalls: 2,
     });
 
-    const completion = sandbox.execute("return 42;");
+    const completion = sandbox.execute("while (true) await Promise.resolve();");
     const worker = await captured.worker;
     const firstReply = Promise.withResolvers<void>();
     const secondReply = Promise.withResolvers<void>();
@@ -74,7 +74,7 @@ describe("CodeExecutor worker failures", () => {
       },
     });
 
-    const completion = sandbox.execute("return 42;");
+    const completion = sandbox.execute("while (true) await Promise.resolve();");
     const worker = await captured.worker;
     using post = spyOn(worker, "postMessage");
 
@@ -118,7 +118,7 @@ describe("CodeExecutor worker failures", () => {
     cleanup.defer(() => late.resolve(ToolResult.success()));
     const cause = new Error("Termination failed");
     const sandbox = new CodeExecutor({ tools: { read: () => late.promise }, maxToolCalls: 1 });
-    const completion = executionErrorOf(sandbox.execute("return 42;"));
+    const completion = executionErrorOf(sandbox.execute("while (true) await Promise.resolve();"));
     const worker = await captured.worker;
     const terminateWorker = worker.terminate.bind(worker);
 
@@ -157,7 +157,7 @@ describe("CodeExecutor worker failures", () => {
   ])("rejects $name and releases the worker", async ({ message, expected }) => {
     using captured = captureWorker();
     const sandbox = new CodeExecutor();
-    const completion = executionErrorOf(sandbox.execute("return 42;"));
+    const completion = executionErrorOf(sandbox.execute("while (true) await Promise.resolve();"));
     const worker = await captured.worker;
     using terminate = spyOn(worker, "terminate");
 
@@ -175,7 +175,11 @@ describe("CodeExecutor worker failures", () => {
 
   test("rejects early worker exit instead of returning a script failure", async () => {
     using captured = captureWorker();
-    const completion = executionErrorOf(new CodeExecutor().execute("return 42;"));
+
+    const completion = executionErrorOf(
+      new CodeExecutor().execute("while (true) await Promise.resolve();"),
+    );
+
     const worker = await captured.worker;
 
     worker.emit("exit", 1);
@@ -189,7 +193,7 @@ describe("CodeExecutor worker failures", () => {
   test("keeps worker error details private and permits a subsequent execution", async () => {
     using captured = captureWorker();
     const sandbox = new CodeExecutor({ maxConcurrentExecutions: 1 });
-    const completion = executionErrorOf(sandbox.execute("return 42;"));
+    const completion = executionErrorOf(sandbox.execute("while (true) await Promise.resolve();"));
     const worker = await captured.worker;
 
     worker.emit("error", new Error("Private worker credentials"));
@@ -206,7 +210,11 @@ describe("CodeExecutor worker failures", () => {
 
   test("rejects response deserialization failure and removes worker listeners", async () => {
     using captured = captureWorker();
-    const completion = executionErrorOf(new CodeExecutor().execute("return 42;"));
+
+    const completion = executionErrorOf(
+      new CodeExecutor().execute("while (true) await Promise.resolve();"),
+    );
+
     const worker = await captured.worker;
     using terminate = spyOn(worker, "terminate");
 
@@ -220,7 +228,7 @@ describe("CodeExecutor worker failures", () => {
 
   test("settles once and keeps an error listener until termination finishes", async () => {
     using captured = captureWorker();
-    const completion = new CodeExecutor().execute("return 42;");
+    const completion = new CodeExecutor().execute("while (true) await Promise.resolve();");
     const worker = await captured.worker;
     using termination = gateTermination(worker);
 
@@ -397,7 +405,7 @@ describe("CodeExecutor worker failures", () => {
     using captured = captureWorker();
     let calls = 0;
     const sandbox = new CodeExecutor({ tools: { read: () => ToolResult.success(++calls) } });
-    const completion = executionErrorOf(sandbox.execute("return 42;"));
+    const completion = executionErrorOf(sandbox.execute("while (true) await Promise.resolve();"));
     const worker = await captured.worker;
 
     worker.emit("message", message);
@@ -426,7 +434,7 @@ describe("CodeExecutor worker failures", () => {
       },
     });
 
-    const completion = executionErrorOf(sandbox.execute("return 42;"));
+    const completion = executionErrorOf(sandbox.execute("while (true) await Promise.resolve();"));
     const worker = await captured.worker;
     const request = { type: "tool-call", callId: 1, name: "read", argsJson: undefined };
 

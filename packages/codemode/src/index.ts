@@ -5,20 +5,19 @@ export { SandboxLimits } from "./limits.ts";
 
 export { SandboxExecutionError } from "./errors.ts";
 
-export {
-  type CallOutcome,
-  type ExecutionReport,
-  type InterruptionReason,
-  type SandboxResult,
-  type ExecuteOptions,
-  type SandboxOptions,
-  type ToolException,
+export type {
+  CallOutcome,
+  ExecutionReport,
+  InterruptionReason,
+  SandboxResult,
+  ExecuteOptions,
+  SandboxOptions,
+  ToolException,
 } from "./types.ts";
 
 export {
   ToolResult,
   validateTool,
-  type SerializedToolResult,
   type SandboxTool,
   type ToolContext,
   type ToolSchema,

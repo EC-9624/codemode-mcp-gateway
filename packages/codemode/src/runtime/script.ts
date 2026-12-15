@@ -1,5 +1,5 @@
 import { parse } from "acorn";
-import { type QuickJSContext, type QuickJSHandle } from "quickjs-emscripten";
+import type { QuickJSContext, QuickJSHandle } from "quickjs-emscripten-core";
 import { PRELUDE_SOURCE } from "./prelude.ts";
 
 export function prepareScript(

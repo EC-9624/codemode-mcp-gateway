@@ -12,14 +12,14 @@
  * Late replies cannot change the snapshot. Cleanup can still fail after an outcome was
  * selected, so run() wraps execution and cleanup failures with the same call observations.
  */
-import { type Worker } from "node:worker_threads";
+import type { Worker } from "node:worker_threads";
 import { createCallLog } from "./report.ts";
 import { listen } from "./listener.ts";
-import {
-  type ExecutionReport,
-  type InterruptionReason,
-  type SandboxResult,
-  type ToolException,
+import type {
+  ExecutionReport,
+  InterruptionReason,
+  SandboxResult,
+  ToolException,
 } from "../types.ts";
 import { SandboxExecutionError } from "../errors.ts";
 import { callTool, serializeToolResult, type SandboxTool } from "../tools.ts";
@@ -37,10 +37,10 @@ type WorkerCompletion =
 
 /** Parent-owned controls; only the interrupt buffer crosses into the worker. */
 export type WorkerControl = {
-  deadline?: { timeoutMs: number; expiresAt: number };
-  signal?: AbortSignal;
+  deadline?: { timeoutMs: number; expiresAt: number } | undefined;
+  signal?: AbortSignal | undefined;
   interrupt: Int32Array<SharedArrayBuffer>;
-  onToolException?: (exception: ToolException) => void;
+  onToolException?: ((exception: ToolException) => void) | undefined;
 };
 
 /** One run owns a fresh worker, its listeners, and termination. */
@@ -129,8 +129,14 @@ export class WorkerExecution {
         const tick = () => {
           if (!this.checkRunning()) return;
 
-          // Re-arm if the host timer wakes before the monotonic deadline.
-          timer = setTimeout(tick, Math.max(1, Math.ceil(deadline.expiresAt - performance.now())));
+          // Re-arm if the host timer wakes before the monotonic deadline; clamp to timeoutMs
+          // so floating-point ceiling cannot push a maximum deadline past the 32-bit timer limit.
+          const remaining = Math.min(
+            deadline.timeoutMs,
+            Math.max(1, Math.ceil(deadline.expiresAt - performance.now())),
+          );
+
+          timer = setTimeout(tick, remaining);
         };
 
         tick();

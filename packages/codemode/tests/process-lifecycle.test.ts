@@ -33,7 +33,7 @@ describe("sandbox process lifecycle", () => {
         {
           result: {
             ok: false,
-            error: { kind: "timeout", message: "Execution exceeded the 500 ms total limit." },
+            error: { kind: "timeout", message: "Execution exceeded the 150 ms total limit." },
           },
           called: true,
           responsive: true,

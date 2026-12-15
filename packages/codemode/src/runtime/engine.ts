@@ -12,12 +12,11 @@
  * throws. The worker entry converts those exceptions to private failure categories.
  */
 import { Buffer } from "node:buffer";
-import { scheduler } from "node:timers/promises";
-import { Scope, type QuickJSContext, type QuickJSHandle } from "quickjs-emscripten";
+import type { QuickJSContext, QuickJSHandle } from "quickjs-emscripten-core";
 import { createVm } from "./vm.ts";
-import { type ToolBridge } from "./guest-bridge.ts";
-import { type ExecutionLimits } from "./limits.ts";
-import { type GuestResult } from "./protocol.ts";
+import type { ToolBridge } from "./guest-bridge.ts";
+import type { ExecutionLimits } from "./limits.ts";
+import type { GuestResult } from "./protocol.ts";
 import { prepareScript, prepareRunner, startScript } from "./script.ts";
 
 const JOBS_PER_TURN = 100;
@@ -26,13 +25,13 @@ const JOBS_PER_TURN = 100;
 export async function executeEngine(
   code: string,
   limits: ExecutionLimits,
-  installToolBridge: (vm: QuickJSContext, scope: Scope) => ToolBridge,
+  installToolBridge: (vm: QuickJSContext, scope: DisposableStack) => ToolBridge,
   interrupt: Int32Array<SharedArrayBuffer>,
 ): Promise<GuestResult> {
   // `using` disposes in reverse declaration order on return or throw, so bridge handles
   // are released before their VM. Both remain alive across the awaited execution.
   using vm = await createVm(limits);
-  using bridgeScope = new Scope();
+  using bridgeScope = new DisposableStack();
   const bridge = installToolBridge(vm, bridgeScope);
 
   const result = await executeScript(
@@ -73,7 +72,7 @@ async function executeScript(
   // QuickJS polls this shared flag via Atomics even while worker message handling is blocked.
   const interrupted = () => Atomics.load(interrupt, 0) !== 0;
 
-  // Infrastructure failures throw; admission limits and deadlines are execution results.
+  // Infrastructure failures throw; admission limits and deadlines precede guest bridge failures.
   const checkpoint = (): GuestResult | undefined => {
     const stopped = bridgeOutcome(bridge);
     if (stopped) return stopped;
@@ -85,12 +84,18 @@ async function executeScript(
       };
     }
 
-    if (!deadline.passed()) return undefined;
+    if (deadline.passed()) {
+      return {
+        ok: false,
+        error: { kind: "timeout", message: `Execution exceeded the ${timeoutMs} ms limit.` },
+      };
+    }
 
-    return {
-      ok: false,
-      error: { kind: "timeout", message: `Execution exceeded the ${timeoutMs} ms limit.` },
-    };
+    if (bridge.failure?.kind === "script") {
+      return { ok: false, error: { kind: "script", message: bridge.failure.message } };
+    }
+
+    return undefined;
   };
 
   runtime.setInterruptHandler(
@@ -153,7 +158,7 @@ async function executeScript(
     if (state.type === "fulfilled") {
       using result = state.value;
       // A return does not abandon calls already started by the script or toJSON.
-      if (!runtime.hasPendingJob() && bridge.pendingCalls.size === 0) {
+      if (!runtime.hasPendingJob() && bridge.pendingCallCount === 0) {
         const json = vm.getString(result);
         const bytes = Buffer.byteLength(json, "utf8");
         const extracted = checkpoint();
@@ -169,11 +174,11 @@ async function executeScript(
 
     if (runtime.hasPendingJob()) {
       // Yield to host timers/I/O instead of monopolizing the microtask queue.
-      await scheduler.wait(0);
+      await Bun.sleep(0);
       continue;
     }
 
-    if (bridge.pendingCalls.size === 0) {
+    if (bridge.pendingCallCount === 0) {
       return {
         ok: false,
         error: {
@@ -193,9 +198,11 @@ function bridgeOutcome(bridge: ToolBridge): GuestResult | undefined {
   const failure = bridge.failure;
   if (failure === undefined) return undefined;
 
+  if (failure.kind === "error") throw failure.error;
+
   if (failure.kind === "limit") return { ok: false, error: failure.limit };
 
-  throw failure.error;
+  return undefined;
 }
 
 function outputLimit(maximum: number): GuestResult {
@@ -213,12 +220,34 @@ function outputLimit(maximum: number): GuestResult {
 function createDeadline(timeoutMs: number | undefined) {
   const expiresAt = timeoutMs === undefined ? undefined : performance.now() + timeoutMs;
   const expiration = Promise.withResolvers<void>();
-  const timer = timeoutMs === undefined ? undefined : setTimeout(expiration.resolve, timeoutMs);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let disposed = false;
+  const passed = () => expiresAt !== undefined && performance.now() >= expiresAt;
+
+  if (timeoutMs !== undefined && expiresAt !== undefined) {
+    const tick = () => {
+      if (disposed) return;
+
+      if (passed()) {
+        expiration.resolve();
+
+        return;
+      }
+
+      // Re-arm if the host timer wakes before the monotonic deadline; clamp to timeoutMs
+      // so floating-point ceiling cannot push a maximum deadline past the 32-bit timer limit.
+      const remaining = Math.min(timeoutMs, Math.max(1, Math.ceil(expiresAt - performance.now())));
+      timer = setTimeout(tick, remaining);
+    };
+
+    tick();
+  }
 
   return {
     expired: expiration.promise,
-    passed: () => expiresAt !== undefined && performance.now() >= expiresAt,
+    passed,
     [Symbol.dispose]() {
+      disposed = true;
       clearTimeout(timer);
     },
   };

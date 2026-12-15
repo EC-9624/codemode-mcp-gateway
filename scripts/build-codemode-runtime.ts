@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 
 // Preserve the WASM memory-view fix in published packages: consumers do not inherit
 // this workspace's Bun dependency patches. Only SDK JavaScript needs the fix;
-// WASM variants stay external so their loaders can resolve their own assets.
+// the WASM variant stays external so its loader can resolve its own asset.
 // Remove this workaround after adopting a reviewed fixed SDK release (patches/README.md).
 const result = await Bun.build({
   entrypoints: [
@@ -12,13 +12,7 @@ const result = await Bun.build({
   naming: "quickjs.js",
   target: "bun",
   format: "esm",
-  external: [
-    "@jitl/quickjs-wasmfile-debug-asyncify",
-    "@jitl/quickjs-wasmfile-debug-sync",
-    "@jitl/quickjs-wasmfile-release-asyncify",
-    "@jitl/quickjs-wasmfile-release-sync",
-    "node:*",
-  ],
+  external: ["@jitl/quickjs-wasmfile-release-sync", "node:*"],
 });
 
 if (!result.success)

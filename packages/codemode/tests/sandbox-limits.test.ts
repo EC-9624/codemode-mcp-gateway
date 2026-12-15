@@ -254,12 +254,13 @@ describe("worker VM limits", () => {
       const failure = await executionErrorOf(new CodeExecutor(options).execute("return 42;"));
 
       expect(failure.calls).toEqual([]);
-      expect(failure.cause).toBeInstanceOf(Error);
-      if (failure.cause instanceof Error) {
-        expect(failure.cause.message).toBe(
-          "Sandbox worker execution failed. Internal error details are not transferred.",
-        );
+      if (!(failure.cause instanceof Error)) {
+        throw new Error("Expected sandbox setup failure cause to be an Error.");
       }
+
+      expect(failure.cause.message).toBe(
+        "Sandbox worker execution failed. Internal error details are not transferred.",
+      );
 
       expect(await new CodeExecutor().execute("return 42;")).toEqual({
         result: { ok: true, value: 42 },
@@ -304,6 +305,49 @@ describe("worker VM limits", () => {
     `);
 
     expect(report).toEqual({ result: { ok: true, value: { failed: true, value: 3 } }, calls: [] });
+  });
+
+  test("reports a tool reply exceeding memoryLimitBytes as a script error and recovers", async () => {
+    const sandbox = new CodeExecutor({
+      memoryLimitBytes: 512 * 1024,
+      tools: {
+        huge: () => ToolResult.success("x".repeat(1024 * 1024)),
+        small: () => ToolResult.success(42),
+      },
+    });
+
+    const failed = await sandbox.execute("return await tools.huge();");
+    const recovered = await sandbox.execute("return await tools.small();");
+
+    expect(failed).toEqual({
+      result: { ok: false, error: { kind: "script", message: "out of memory" } },
+      calls: [{ callId: 1, name: "huge", status: "completed" }],
+    });
+    expect(recovered).toEqual({
+      result: { ok: true, value: 42 },
+      calls: [{ callId: 1, name: "small", status: "completed" }],
+    });
+  });
+
+  test("bounds a tool-reply settlement OOM message by maxOutputBytes", async () => {
+    const report = await new CodeExecutor({
+      memoryLimitBytes: 512 * 1024,
+      maxOutputBytes: 5,
+      tools: { huge: () => ToolResult.success("x".repeat(1024 * 1024)) },
+    }).execute("return await tools.huge();");
+
+    expect(report).toEqual({
+      result: {
+        ok: false,
+        error: {
+          kind: "limit",
+          resource: "output",
+          maximum: 5,
+          message: "Output exceeds the 5 byte limit.",
+        },
+      },
+      calls: [{ callId: 1, name: "huge", status: "completed" }],
+    });
   });
 
   test("applies configured stack limits while preserving catchable guest recursion errors", async () => {

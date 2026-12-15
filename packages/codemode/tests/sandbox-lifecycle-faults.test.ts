@@ -395,7 +395,7 @@ describe("CodeExecutor outcome ownership", () => {
     using cleanup = new DisposableStack();
     cleanup.defer(() => late.resolve(ToolResult.success()));
     const sandbox = new CodeExecutor({ tools: { read: () => late.promise } });
-    const completion = executionErrorOf(sandbox.execute("return 42;"));
+    const completion = executionErrorOf(sandbox.execute("while (true) await Promise.resolve();"));
     const worker = await captured.worker;
     const terminateWorker = worker.terminate.bind(worker);
 
@@ -421,7 +421,7 @@ describe("CodeExecutor outcome ownership", () => {
     using cleanup = new DisposableStack();
     cleanup.defer(() => late.resolve(ToolResult.success()));
     const sandbox = new CodeExecutor({ tools: { read: () => late.promise } });
-    const completion = executionErrorOf(sandbox.execute("return 42;"));
+    const completion = executionErrorOf(sandbox.execute("while (true) await Promise.resolve();"));
     const worker = await captured.worker;
     const terminateWorker = worker.terminate.bind(worker);
 

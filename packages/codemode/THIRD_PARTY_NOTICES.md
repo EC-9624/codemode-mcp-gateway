@@ -1,9 +1,9 @@
 # Bundled SDK JavaScript
 
-The built `dist/runtime/quickjs.js` includes quickjs-emscripten and
-quickjs-emscripten-core 0.32.0 with a local WASM memory-view fix, plus
-@jitl/quickjs-ffi-types 0.32.0 runtime constants.
-WASM variants remain external dependencies with their own license notices.
+The built `dist/runtime/quickjs.js` includes quickjs-emscripten-core 0.32.0
+with a local WASM memory-view fix, plus @jitl/quickjs-ffi-types 0.32.0
+runtime constants. The WASM variant remains an external dependency with its
+own license notice.
 
 The MIT License
 

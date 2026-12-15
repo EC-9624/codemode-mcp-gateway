@@ -1,20 +1,22 @@
-import { type SandboxResult } from "../types.ts";
-import { type SerializedToolResult } from "../tools.ts";
+import type { SandboxResult } from "../types.ts";
+import type { SerializedToolResult } from "../tools.ts";
 import { findInvalidLimit, isPositiveInt, type ExecutionLimits } from "./limits.ts";
 
 type DecodeResult<T> = { ok: true; value: T } | { ok: false; message: string };
 
-/** JSON envelopes use null for absent JSON text, distinct from the text "null". */
+/** Arguments stay single-encoded JSON text; undefined means no arguments were passed. */
 export type GuestCall = {
   type: "call";
   callId: number;
   name: string;
-  argsJson: string | null;
+  argsJson: string | undefined;
 };
 
 export const GuestCall = {
-  decode(json: unknown): DecodeResult<GuestCall> {
-    const decoded = parseJsonText(json);
+  decode(headerJson: unknown, argsJson: unknown): DecodeResult<GuestCall> {
+    if (typeof headerJson !== "string") return invalidGuestCall();
+
+    const decoded = parseJsonText(headerJson);
     if (!decoded.ok || !isRecord(decoded.value)) return invalidGuestCall();
 
     const call = decoded.value;
@@ -22,34 +24,48 @@ export const GuestCall = {
       call.type !== "call" ||
       !isCallId(call.callId) ||
       typeof call.name !== "string" ||
-      (call.argsJson !== null &&
-        (typeof call.argsJson !== "string" || !parseJsonText(call.argsJson).ok))
+      (argsJson !== undefined && typeof argsJson !== "string")
     ) {
       return invalidGuestCall();
     }
 
     return {
       ok: true,
-      value: { type: "call", callId: call.callId, name: call.name, argsJson: call.argsJson },
+      value: { type: "call", callId: call.callId, name: call.name, argsJson },
     };
   },
 };
 
+type GuestReplyHeader =
+  | { callId: number; ok: true }
+  | { callId: number; ok: false; message: string };
+
+/** Separates control metadata from single-encoded JSON payload text to avoid double-escaping. */
 export type GuestReply = {
-  type: "result";
-  callId: number;
-  result: { ok: true; json: string | null } | { ok: false; error: { message: string } };
+  readonly headerJson: string;
+  readonly payloadJson: string | undefined;
 };
 
 export const GuestReply = {
-  encode(reply: ToolReply): string {
-    return JSON.stringify({
-      type: "result",
-      callId: reply.callId,
-      result: reply.result.ok
-        ? { ok: true, json: reply.result.json ?? null }
-        : { ok: false, error: { message: reply.result.error.message } },
-    } satisfies GuestReply);
+  encode(reply: ToolReply): GuestReply {
+    if (reply.result.ok) {
+      return {
+        headerJson: JSON.stringify({
+          callId: reply.callId,
+          ok: true,
+        } satisfies GuestReplyHeader),
+        payloadJson: reply.result.json,
+      };
+    }
+
+    return {
+      headerJson: JSON.stringify({
+        callId: reply.callId,
+        ok: false,
+        message: reply.result.error.message,
+      } satisfies GuestReplyHeader),
+      payloadJson: undefined,
+    };
   },
 };
 
