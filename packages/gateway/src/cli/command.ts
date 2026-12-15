@@ -12,7 +12,9 @@ const options = {
   version: { type: "boolean", short: "v" },
 } as const;
 
-const optionHelp = {
+type OptionName = keyof typeof options;
+
+const optionHelp: Readonly<Record<OptionName, string>> = {
   config: "-c, --config <path>       Override the default configuration",
   transport: "    --transport <mode>    Select http or stdio",
   json: "    --json                Print one machine-readable result",
@@ -20,9 +22,22 @@ const optionHelp = {
   offset: "    --offset <number>     Skip this many tools (default: 0)",
   help: "-h, --help                Show command help",
   version: "-v, --version             Show the installed version",
-} as const;
+};
 
-// Parsing and help share the same command-specific option lists.
+const commandGroups = ["Getting started", "Inspection", "Authentication"] as const;
+type CommandGroup = (typeof commandGroups)[number];
+
+type CommandDefinition = {
+  group: CommandGroup;
+  usage: string;
+  description: string;
+  options: readonly OptionName[];
+  optionNotes?: Partial<Record<OptionName, string>>;
+  acceptsServer?: boolean;
+  examples: readonly string[];
+};
+
+// Parsing, positional arity, and help share one command metadata table.
 const commands = {
   setup: {
     group: "Getting started",
@@ -30,6 +45,7 @@ const commands = {
     description:
       "Prepare gateway configuration\nConfiguration only by default, without connecting. --transport http also prepares an HTTP token.",
     options: ["config", "transport"],
+    optionNotes: { transport: " (default: configuration only)" },
     examples: [
       "gw setup",
       "gw setup --transport http",
@@ -42,6 +58,7 @@ const commands = {
     description:
       "Run foreground HTTP MCP (default)\nUses saved setup or GW_HTTP_TOKEN. Use --transport stdio for a client-owned process; stdout is exclusively MCP traffic. Stdio needs no gateway HTTP token.",
     options: ["config", "transport"],
+    optionNotes: { transport: " (default: http)" },
     examples: ["gw serve", "gw serve --config ./config.json", "gw serve --transport stdio"],
   },
   "config check": {
@@ -58,6 +75,7 @@ const commands = {
     description:
       "Test fresh upstream connections\nConnections are closed after reporting. Omit server to probe all configured upstreams. This does not inspect a running gateway.",
     options: ["config", "json"],
+    acceptsServer: true,
     examples: ["gw probe", "gw probe notion", "gw probe notion --json"],
   },
   status: {
@@ -66,6 +84,7 @@ const commands = {
     description:
       "Read the running HTTP gateway's status\nNo upstream connections are opened. This cannot inspect a client-owned stdio gateway. Degraded upstreams are reported as data.",
     options: ["config", "json"],
+    acceptsServer: true,
     examples: ["gw status", "gw status notion", "gw status --json"],
   },
   "tools list": {
@@ -73,6 +92,7 @@ const commands = {
     usage: "tools list [server] [options]",
     description: `List available upstream tools\nBrowse ${toolPageSize} tools per page across upstreams, or select one server. Use --offset for the next page or --all for every tool. --json returns the complete selection and cannot be combined with --offset or --all.\nReads only the running HTTP gateway's catalog; no upstream connections or tool calls are started. Use gw status for upstream health.`,
     options: ["config", "json", "all", "offset"],
+    acceptsServer: true,
     examples: [
       "gw tools list",
       `gw tools list notion --offset ${toolPageSize}`,
@@ -86,6 +106,7 @@ const commands = {
     description:
       "Authorize a named upstream\nOmit server only when exactly one OAuth upstream is configured. For a leading-hyphen server name, put options first and use -- before the name.",
     options: ["config"],
+    acceptsServer: true,
     examples: ["gw auth login notion", "gw auth login notion --config ./config.json"],
   },
   "auth logout": {
@@ -94,6 +115,7 @@ const commands = {
     description:
       "Remove local upstream credentials\nThis does not revoke the provider's grant. Omit server only when exactly one OAuth upstream is configured.",
     options: ["config"],
+    acceptsServer: true,
     examples: ["gw auth logout notion", "gw auth logout notion --config ./config.json"],
   },
   "token show": {
@@ -104,20 +126,21 @@ const commands = {
     options: [],
     examples: ["gw token show"],
   },
-} as const satisfies Record<
-  string,
-  {
-    usage: string;
-    description: string;
-    group: "Getting started" | "Inspection" | "Authentication";
-    options: readonly (keyof typeof options)[];
-    examples: readonly string[];
-  }
->;
+} as const satisfies Record<string, CommandDefinition>;
 
 type CommandName = keyof typeof commands;
-type HelpTopic = "root" | "config" | "auth" | "token" | "tools" | CommandName;
+type CommandPrefix<T extends string> = T extends `${infer Prefix} ${string}` ? Prefix : never;
+type GroupTopic = CommandPrefix<CommandName>;
+type HelpTopic = "root" | GroupTopic | CommandName;
 type Transport = "http" | "stdio";
+
+const groupTopics = new Set<string>(
+  Object.keys(commands).flatMap((name) => {
+    const space = name.indexOf(" ");
+
+    return space === -1 ? [] : [name.slice(0, space)];
+  }),
+);
 
 export type Command =
   | { kind: "help"; topic: HelpTopic }
@@ -171,7 +194,11 @@ export function parseCommand(args: readonly string[]): ParsedCommand {
     seen.add(token.name);
   }
 
-  const allowed: readonly string[] = isCommandName(name) ? commands[name].options : [];
+  const definition: CommandDefinition | undefined = isCommandName(name)
+    ? commands[name]
+    : undefined;
+
+  const allowed: readonly string[] = definition?.options ?? [];
   for (const option of seen) {
     if (option === "help") continue;
 
@@ -191,14 +218,7 @@ export function parseCommand(args: readonly string[]): ParsedCommand {
   const consumed = name === "root" ? 0 : name.split(" ").length;
   const rest = words.slice(consumed);
 
-  const acceptsServer =
-    name === "probe" ||
-    name === "status" ||
-    name === "tools list" ||
-    name === "auth login" ||
-    name === "auth logout";
-
-  if (rest.length > (acceptsServer && !help ? 1 : 0))
+  if (rest.length > (definition?.acceptsServer && !help ? 1 : 0))
     return {
       ok: false,
       message: `Unexpected arguments for gw ${name}.`,
@@ -217,14 +237,7 @@ export function parseCommand(args: readonly string[]): ParsedCommand {
   if (transport !== undefined && transport !== "stdio" && transport !== "http")
     return { ok: false, message: "--transport must be stdio or http.", topic };
 
-  if (
-    help ||
-    parsed.values.help ||
-    name === "config" ||
-    name === "auth" ||
-    name === "token" ||
-    name === "tools"
-  )
+  if (help || parsed.values.help || isGroupTopic(name))
     return { ok: true, command: { kind: "help", topic } };
 
   if (name === "root")
@@ -285,37 +298,38 @@ export function parseCommand(args: readonly string[]): ParsedCommand {
 
 export function commandHelp(topic: HelpTopic, width = 80): string {
   if (isCommandName(topic)) {
-    const definition = commands[topic];
-
-    const transportNote = topic === "serve" ? " (default: http)" : " (default: configuration only)";
+    const definition: CommandDefinition = commands[topic];
 
     const flags = [...definition.options, "help" as const].map(
-      (name) => "  " + optionHelp[name] + (name === "transport" ? transportNote : ""),
+      (name) => "  " + optionHelp[name] + (definition.optionNotes?.[name] ?? ""),
     );
 
     return `Usage: gw ${definition.usage}\n\n${wrapText(definition.description, width)}\n\nOptions:\n${flags.join("\n")}\n\nExamples:\n${definition.examples.map((example) => "  " + example).join("\n")}\n`;
   }
 
-  const entries = Object.entries(commands).filter(
-    ([name]) => topic === "root" || name.startsWith(`${topic} `),
+  const rows = Object.entries(commands).flatMap(([name, definition]) =>
+    topic === "root" || name.startsWith(`${topic} `)
+      ? [
+          {
+            label: `gw ${definition.usage.replace(" [options]", "")}`,
+            description: definition.description.split("\n")[0],
+            group: definition.group,
+          },
+        ]
+      : [],
   );
 
-  const rows = entries.map(([, definition]) => ({
-    label: `gw ${definition.usage.replace(" [options]", "")}`,
-    description: definition.description.split("\n")[0],
-    group: definition.group,
-  }));
-
   const labelWidth = Math.max(...rows.map((row) => row.label.length)) + 2;
-
-  const groups =
-    topic === "root" ? ["Getting started", "Inspection", "Authentication"] : ["Commands"];
+  const groups = topic === "root" ? commandGroups : (["Commands"] as const);
 
   const sections = groups.map(
     (group) =>
       `${group}:\n${rows
-        .filter((row) => topic !== "root" || row.group === group)
-        .map((row) => `  ${row.label.padEnd(labelWidth)}${row.description}`)
+        .flatMap((row) =>
+          topic !== "root" || row.group === group
+            ? [`  ${row.label.padEnd(labelWidth)}${row.description}`]
+            : [],
+        )
         .join("\n")}`,
   );
 
@@ -334,13 +348,10 @@ function isCommandName(value: string): value is CommandName {
   return Object.hasOwn(commands, value);
 }
 
+function isGroupTopic(value: string): value is GroupTopic {
+  return groupTopics.has(value);
+}
+
 function isHelpTopic(value: string): value is HelpTopic {
-  return (
-    value === "root" ||
-    value === "config" ||
-    value === "auth" ||
-    value === "token" ||
-    value === "tools" ||
-    isCommandName(value)
-  );
+  return value === "root" || isGroupTopic(value) || isCommandName(value);
 }

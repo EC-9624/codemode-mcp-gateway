@@ -1,5 +1,5 @@
-import { type ServerStatus } from "../server-status.ts";
-import { type HttpStatus } from "../http/protocol.ts";
+import type { ServerStatus } from "../server-status.ts";
+import type { HttpStatus } from "../http/protocol.ts";
 import { formatServers, wrapText, type OutputMode } from "./presentation.ts";
 
 export function formatStatus(

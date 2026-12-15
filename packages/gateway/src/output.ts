@@ -14,7 +14,10 @@ export class OutputFiles {
   private directory: Promise<string> | undefined;
 
   async format(text: string, diagnose: (error: Error) => void): Promise<string> {
-    if (Buffer.byteLength(text, "utf8") <= INLINE_BYTES) return text;
+    // Each UTF-16 code unit encodes to 1–3 UTF-8 bytes (4 bytes per surrogate pair).
+    if (text.length * 3 <= INLINE_BYTES) return text;
+
+    if (text.length <= INLINE_BYTES && Buffer.byteLength(text, "utf8") <= INLINE_BYTES) return text;
 
     const bytes = Buffer.from(text, "utf8");
 

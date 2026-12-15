@@ -1,26 +1,10 @@
-import { dirname } from "node:path";
-import { serve } from "../stdio/serve.ts";
-import { login, logout } from "../auth/login.ts";
-import { type CredentialOptions } from "../auth/credentials.ts";
+import type { CredentialOptions } from "../auth/credentials.ts";
 import { AuthorizationError } from "../auth/result.ts";
+import type { Configuration } from "../config.ts";
 import { GatewayError } from "../errors.ts";
-import {
-  configurationPath,
-  configuredServer,
-  readConfiguration,
-  type Configuration,
-} from "../config.ts";
-import { Gateway } from "../gateway.ts";
-import { type ServerStatus } from "../server-status.ts";
-import { serveHttp } from "../http/serve.ts";
-import { httpToken } from "../http/token.ts";
-import { httpStatus, httpTools } from "../http/client.ts";
-import { formatStatus } from "./status.ts";
-import { formatToolList } from "./tool-list.ts";
-import { setup } from "./setup.ts";
+import type { ServerStatus } from "../server-status.ts";
 import { commandHelp, parseCommand } from "./command.ts";
 import { outputMode, withProgress, wrapText } from "./presentation.ts";
-import { gatewayVersion } from "../version.ts";
 
 /** CLI boundaries render only deliberately public errors. */
 export async function main(
@@ -43,6 +27,7 @@ export async function main(
   }
 
   if (command.kind === "version") {
+    const { gatewayVersion } = await import("../version.ts");
     console.log(`gw ${await gatewayVersion()}`);
 
     return 0;
@@ -59,6 +44,7 @@ export async function main(
 
   try {
     if (command.kind === "token") {
+      const { httpToken } = await import("../http/token.ts");
       const token = await httpToken();
       if (shutdown.signal.aborted) return interruptionCode(shutdown.signal);
 
@@ -67,14 +53,18 @@ export async function main(
       return 0;
     }
 
+    const { configurationPath, readConfiguration } = await import("../config.ts");
     const path = configurationPath(command.path);
     if (command.kind === "setup") {
+      const { setup } = await import("./setup.ts");
       await setup(path, command.transport);
 
       return shutdown.signal.aborted ? interruptionCode(shutdown.signal) : 0;
     }
 
     if (command.kind === "login" || command.kind === "logout") {
+      const { login, logout } = await import("../auth/login.ts");
+
       const selected = {
         ...options,
         ...(command.server === undefined ? {} : { server: command.server }),
@@ -116,12 +106,13 @@ export async function main(
     }
 
     if (command.kind === "tools") {
+      const { httpTools } = await import("../http/client.ts");
+      const { httpToken } = await import("../http/token.ts");
       const config = await readConfiguration(path);
       const listing = await httpTools(config.service.port, await httpToken(), shutdown.signal);
       if (shutdown.signal.aborted) return interruptionCode(shutdown.signal);
 
       const selected = command.output.server;
-
       const servers = selectRunningServers(listing.servers, selected);
 
       const tools = listing.tools.filter(
@@ -130,6 +121,8 @@ export async function main(
 
       if (command.output.kind === "json") console.log(JSON.stringify({ ok: true, tools, servers }));
       else {
+        const { formatToolList } = await import("./tool-list.ts");
+
         const rendered = formatToolList(
           { tools, servers },
           command.output,
@@ -146,11 +139,12 @@ export async function main(
 
     if (command.kind === "probe" || command.kind === "status") {
       const config = await readConfiguration(path);
-
-      const remote =
-        command.kind === "status"
-          ? await httpStatus(config.service.port, await httpToken(), shutdown.signal)
-          : undefined;
+      let remote;
+      if (command.kind === "status") {
+        const { httpStatus } = await import("../http/client.ts");
+        const { httpToken } = await import("../http/token.ts");
+        remote = await httpStatus(config.service.port, await httpToken(), shutdown.signal);
+      }
 
       const statuses =
         remote === undefined
@@ -174,6 +168,8 @@ export async function main(
           }),
         );
       else {
+        const { formatStatus } = await import("./status.ts");
+
         const rendered = formatStatus(
           statuses,
           outputMode(process.stdout),
@@ -188,8 +184,13 @@ export async function main(
       return command.kind === "status" || healthy ? 0 : 1;
     }
 
-    if (command.transport === "stdio") await serve(path, { ...options, signal: shutdown.signal });
-    else await serveHttp(path, { ...options, signal: shutdown.signal });
+    if (command.transport === "stdio") {
+      const { serve } = await import("../stdio/serve.ts");
+      await serve(path, { ...options, signal: shutdown.signal });
+    } else {
+      const { serveHttp } = await import("../http/serve.ts");
+      await serveHttp(path, { ...options, signal: shutdown.signal });
+    }
 
     return shutdown.signal.aborted ? interruptionCode(shutdown.signal) : 0;
   } catch (error) {
@@ -225,7 +226,20 @@ async function probeServers(
   server: string | undefined,
   options: CredentialOptions & { signal: AbortSignal },
 ): Promise<ServerStatus[]> {
-  await using gateway = new Gateway(selectServer(config, server), dirname(path), options);
+  const { dirname } = await import("node:path");
+  const { configuredServer } = await import("../config.ts");
+  const { Gateway } = await import("../gateway.ts");
+
+  const selected: Configuration =
+    server === undefined
+      ? config
+      : {
+          service: config.service,
+          sandbox: config.sandbox,
+          mcp: { servers: { [server]: configuredServer(config, server) } },
+        };
+
+  await using gateway = new Gateway(selected, dirname(path), options);
 
   await gateway.start();
 
@@ -238,16 +252,4 @@ function selectRunningServers(statuses: ServerStatus[], name: string | undefined
     throw new GatewayError(`Unknown server ${JSON.stringify(name)} in the running gateway.`);
 
   return selected;
-}
-
-function selectServer(config: Configuration, name: string | undefined): Configuration {
-  if (name === undefined) return config;
-
-  const selected = configuredServer(config, name);
-
-  return {
-    service: config.service,
-    sandbox: config.sandbox,
-    mcp: { servers: { [name]: selected } },
-  };
 }

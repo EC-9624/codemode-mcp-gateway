@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { type ServerConfiguration } from "../config.ts";
+import type { ServerConfiguration } from "../config.ts";
 import { AuthResult } from "./result.ts";
 
 const client = z.object({

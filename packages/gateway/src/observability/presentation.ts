@@ -1,6 +1,6 @@
-import { type GatewayLog } from "./events.ts";
+import type { GatewayLog } from "./events.ts";
 
-/** Only gateway-owned records use this renderer; inherited upstream stderr is not trusted telemetry. */
+/** Only gateway-owned records use this renderer; inherited upstream stderr is not trusted output. */
 export function renderLog(record: GatewayLog, terminal: boolean): string {
   if (!terminal) return JSON.stringify(record);
 

@@ -4,27 +4,25 @@ import {
   type SandboxTool,
   type ToolDefinition,
   type ToolException,
-  type ToolContext,
 } from "@codemode-mcp-gateway/codemode";
 import { createCodemodeServer, ToolCatalog } from "@codemode-mcp-gateway/mcp";
-import { type McpServer } from "@modelcontextprotocol/server";
-import { type Configuration } from "./config.ts";
+import type { McpServer } from "@modelcontextprotocol/server";
+import type { Configuration } from "./config.ts";
 import { Upstream, type ConnectionSnapshot } from "./upstream/upstream.ts";
-import { type ServerStatus } from "./server-status.ts";
+import type { ServerStatus } from "./server-status.ts";
 import { executionInstructions } from "./instructions.ts";
 import { OutputFiles } from "./output.ts";
 import { GatewayError } from "./errors.ts";
-import { type CredentialOptions } from "./auth/credentials.ts";
+import type { CredentialOptions } from "./auth/credentials.ts";
 import { discoveryBindings, toolDefinitions } from "./catalog.ts";
-import { type ToolList } from "./tool-list.ts";
-import { type Logger } from "./observability/logger.ts";
+import type { ToolList } from "./tool-list.ts";
+import type { Logger } from "./observability/logger.ts";
 import { ExecutionObservation } from "./observability/execution.ts";
-import { type Telemetry } from "./observability/telemetry.ts";
-import {
-  type Transport,
-  type SessionContext,
-  type SessionCloseReason,
-  type FailureType,
+import type {
+  Transport,
+  SessionContext,
+  SessionCloseReason,
+  FailureType,
 } from "./observability/events.ts";
 import { reportServerError } from "./diagnostics.ts";
 
@@ -36,8 +34,6 @@ export type GatewayOptions = CredentialOptions & {
   onToolException?: (exception: ToolException) => void;
   /** Borrowed local logger. Omitted disables structured events; generic protocol diagnostics remain. */
   logger?: Logger;
-  /** Borrowed metrics/tracing providers. The caller owns flushing/shutdown. */
-  telemetry?: Telemetry;
 };
 
 /**
@@ -53,11 +49,17 @@ export class Gateway implements AsyncDisposable {
   private readonly failed = Promise.withResolvers<unknown>();
   // Box the cause: `throw undefined` is a failure, not the absence of one.
   private fatal: { cause: unknown } | undefined;
+  private catalogCache:
+    | {
+        snapshots: readonly (ConnectionSnapshot | undefined)[];
+        connections: ConnectionSnapshot[];
+        catalog: ToolCatalog;
+      }
+    | undefined;
   private cached:
     | {
         tools: Readonly<Record<string, SandboxTool>>;
         connections: ConnectionSnapshot[];
-        owners: ReadonlyMap<string, Upstream>;
       }
     | undefined;
   private starting: Promise<void> | undefined;
@@ -66,17 +68,13 @@ export class Gateway implements AsyncDisposable {
   private maintenance: Promise<void> | undefined;
   private readonly abort = () => this.shutdown.abort();
   private readonly reportedStates = new Map<string, ServerStatus["state"]>();
-  private readonly unregisterTelemetry: (() => void) | undefined;
 
   constructor(
     config: Configuration,
     directory: string,
     private readonly options: GatewayOptions = {},
   ) {
-    this.instanceId =
-      options.telemetry?.resource["service.instance.id"] ??
-      options.logger?.resource["service.instance.id"] ??
-      crypto.randomUUID();
+    this.instanceId = options.logger?.resource["service.instance.id"] ?? crypto.randomUUID();
     const snapshot = structuredClone(config);
     const onToolException = options.onToolException;
     this.executor = new CodeExecutor({
@@ -87,8 +85,9 @@ export class Gateway implements AsyncDisposable {
     this.upstreams = Object.entries(snapshot.mcp.servers).map(
       ([name, entry]) =>
         new Upstream(name, entry, directory, this.shutdown.signal, options, {
-          changed: () => {
+          changed: (catalogChanged) => {
             this.cached = undefined;
+            if (catalogChanged) this.catalogCache = undefined;
           },
           status: (status) => {
             const previous = this.reportedStates.get(status.name);
@@ -110,10 +109,6 @@ export class Gateway implements AsyncDisposable {
           failed: (cause) => this.fail(cause),
         }),
     );
-    this.unregisterTelemetry = options.telemetry?.registerGateway(() => ({
-      active: this.executor.activeExecutionCount,
-      servers: this.status(),
-    }));
     options.signal?.addEventListener("abort", this.abort, { once: true });
 
     if (options.signal?.aborted) this.abort();
@@ -200,7 +195,6 @@ export class Gateway implements AsyncDisposable {
           await output.close();
         } finally {
           this.servers.delete(server);
-          this.options.telemetry?.sessionChanged(session["gw.transport"], -1);
           this.options.logger?.emit({
             name: "gw.session.closed",
             attributes: {
@@ -216,7 +210,6 @@ export class Gateway implements AsyncDisposable {
     });
 
     this.servers.add(server);
-    this.options.telemetry?.sessionChanged(session["gw.transport"], 1);
     server.server.onerror = reportProtocolError;
     this.options.logger?.emit({ name: "gw.session.opened", attributes: session });
 
@@ -271,27 +264,42 @@ export class Gateway implements AsyncDisposable {
   private snapshot() {
     if (this.cached !== undefined) return this.cached;
 
-    const definitions: Array<[string, ToolDefinition]> = [];
-    const connections: ConnectionSnapshot[] = [];
-    const owners = new Map<string, Upstream>();
+    const snapshots = this.upstreams.map((upstream) => upstream.snapshot());
+    let catalogCache = this.catalogCache;
 
-    for (const upstream of this.upstreams) {
-      const connection = upstream.snapshot();
+    // Rebuild the merged BM25 index only when connected upstream revisions actually change,
+    // not when offline upstreams cycle between connecting and failed states.
+    if (
+      catalogCache === undefined ||
+      catalogCache.snapshots.some((previous, index) => previous !== snapshots[index])
+    ) {
+      const definitions: Array<[string, ToolDefinition]> = [];
+      const connections: ConnectionSnapshot[] = [];
 
-      if (connection === undefined) continue;
+      for (let index = 0; index < this.upstreams.length; index++) {
+        const connection = snapshots[index];
+        const upstream = this.upstreams[index];
 
-      connections.push(connection);
+        if (connection === undefined || upstream === undefined) continue;
 
-      for (const [name, definition] of toolDefinitions(connection.catalog)) {
-        definitions.push([`${upstream.name}.${name}`, definition]);
-        owners.set(`${upstream.name}.${name}`, upstream);
+        connections.push(connection);
+
+        for (const [name, definition] of toolDefinitions(connection.catalog))
+          definitions.push([`${upstream.name}.${name}`, definition]);
       }
+
+      catalogCache = {
+        snapshots,
+        connections,
+        catalog: ToolCatalog.create(Object.fromEntries(definitions)),
+      };
+      this.catalogCache = catalogCache;
     }
 
-    const catalog = ToolCatalog.create(Object.fromEntries(definitions));
-    const tools = discoveryBindings(catalog, this.status());
-
-    this.cached = { tools, connections, owners };
+    this.cached = {
+      tools: discoveryBindings(catalogCache.catalog, this.status()),
+      connections: catalogCache.connections,
+    };
 
     return this.cached;
   }
@@ -306,33 +314,16 @@ export class Gateway implements AsyncDisposable {
     const snapshot = this.snapshot();
 
     const observation =
-      this.options.logger === undefined && this.options.telemetry === undefined
+      this.options.logger === undefined
         ? undefined
-        : new ExecutionObservation(this.options.logger, session, this.options.telemetry);
-
-    const tools =
-      this.options.telemetry === undefined || observation === undefined
-        ? snapshot.tools
-        : Object.fromEntries(
-            Object.entries(snapshot.tools).map(([name, tool]) => {
-              const owner = snapshot.owners.get(name);
-
-              if (owner === undefined) return [name, tool] as const;
-
-              return [
-                name,
-                (args: unknown, context: ToolContext) =>
-                  observation.call(owner.name, owner.transport, name, tool, args, context),
-              ] as const;
-            }),
-          );
+        : new ExecutionObservation(this.options.logger, session);
 
     // Recovery may replace connections mid-execution. Retain this revision until executor cleanup.
     for (const connection of snapshot.connections) connection.retain();
 
     try {
       const report = await this.executor.execute(code, {
-        tools,
+        tools: snapshot.tools,
         ...(observation === undefined
           ? {}
           : {
@@ -340,7 +331,6 @@ export class Gateway implements AsyncDisposable {
                 observation.toolException(exception);
                 this.options.onToolException?.(exception);
               },
-              onAdmitted: () => observation.admitted(),
             }),
         signal: AbortSignal.any([
           this.shutdown.signal,
@@ -374,6 +364,8 @@ export class Gateway implements AsyncDisposable {
   private async dispose() {
     this.shutdown.abort();
     this.options.signal?.removeEventListener("abort", this.abort);
+    this.cached = undefined;
+    this.catalogCache = undefined;
 
     if (this.timer !== undefined) clearInterval(this.timer);
 
@@ -392,11 +384,10 @@ export class Gateway implements AsyncDisposable {
 
     await Promise.all(this.upstreams.map((upstream) => upstream.close()));
 
-    if (this.fatal !== undefined) errors.push(this.fatal.cause);
+    if (this.fatal !== undefined && !errors.includes(this.fatal.cause))
+      errors.push(this.fatal.cause);
 
     if (errors.length > 0) throw new AggregateError(errors, "Gateway cleanup failed.");
-
-    this.unregisterTelemetry?.();
   }
 }
 

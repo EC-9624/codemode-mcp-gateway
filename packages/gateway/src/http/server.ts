@@ -4,10 +4,10 @@ import {
   type McpServer,
 } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { type Gateway } from "../gateway.ts";
+import type { Gateway } from "../gateway.ts";
 import { httpCredential } from "./token.ts";
-import { type HttpStatus } from "./protocol.ts";
-import { type SessionCloseReason } from "../observability/events.ts";
+import type { HttpStatus } from "./protocol.ts";
+import type { SessionCloseReason } from "../observability/events.ts";
 
 const optionsSchema = z.strictObject({
   port: z.number().int().min(0).max(65535),
@@ -29,7 +29,7 @@ type Session = {
   requests: number;
   lastActivity: number;
   closing?: Promise<void>;
-  reason: SessionCloseReason;
+  state: { reason: SessionCloseReason };
 };
 
 /** Borrows the gateway; owns only the HTTP listener and its MCP sessions. */
@@ -45,6 +45,7 @@ export class GatewayHttpServer implements AsyncDisposable {
   private readonly started = performance.now();
   private closing: Promise<void> | undefined;
   private stopped = false;
+  private fatal: { cause: unknown } | undefined;
   private readonly fault = Promise.withResolvers<unknown>();
 
   private constructor(
@@ -213,17 +214,23 @@ export class GatewayHttpServer implements AsyncDisposable {
 
     if (this.stopped) return new Response("Service is stopping", { status: 503 });
 
+    const binding: { session?: Session; reason: SessionCloseReason } = {
+      reason: "initialization_failed",
+    };
+
     const server = this.gateway.createServer({
       transport: "http",
-      closeReason: () => session.reason,
+      closeReason: () => binding.reason,
     });
 
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: () => crypto.randomUUID(),
       onsessioninitialized: (sessionId) => {
-        this.sessions.set(sessionId, session);
+        if (binding.session !== undefined) this.sessions.set(sessionId, binding.session);
       },
-      onsessionclosed: () => this.retire(session, "client"),
+      onsessionclosed: () => {
+        if (binding.session !== undefined) return this.retire(binding.session, "client");
+      },
     });
 
     const session: Session = {
@@ -231,8 +238,10 @@ export class GatewayHttpServer implements AsyncDisposable {
       transport,
       requests: 0,
       lastActivity: performance.now(),
-      reason: "initialization_failed",
+      state: binding,
     };
+
+    binding.session = session;
 
     this.owned.add(session);
     try {
@@ -295,7 +304,7 @@ export class GatewayHttpServer implements AsyncDisposable {
       return rpcError(500, -32603, "MCP request failed");
     }
 
-    if (response.body === null) {
+    if (response.body === null || !isEventStream(response)) {
       finish();
 
       return response;
@@ -337,7 +346,7 @@ export class GatewayHttpServer implements AsyncDisposable {
     session: Session,
     reason: SessionCloseReason = "initialization_failed",
   ): Promise<void> {
-    if (session.closing === undefined) session.reason = reason;
+    if (session.closing === undefined) session.state.reason = reason;
 
     // Publish the shared closing promise before server.close() can reenter via callbacks.
     session.closing ??= Promise.resolve().then(async () => {
@@ -375,13 +384,26 @@ export class GatewayHttpServer implements AsyncDisposable {
     const errors: unknown[] = [];
     for (const result of results) if (result.status === "rejected") errors.push(result.reason);
 
+    if (this.fatal !== undefined && !errors.includes(this.fatal.cause))
+      errors.push(this.fatal.cause);
+
     if (errors.length > 0) throw new AggregateError(errors, "HTTP session cleanup failed.");
   }
 
   private fail(cause: unknown) {
+    this.fatal ??= { cause };
     this.stopped = true;
     this.fault.resolve(cause);
   }
+}
+
+function isEventStream(response: Response): boolean {
+  const contentType = response.headers.get("content-type");
+
+  return (
+    contentType !== null &&
+    contentType.split(";", 1)[0]?.trim().toLowerCase() === "text/event-stream"
+  );
 }
 
 function digest(value: string) {

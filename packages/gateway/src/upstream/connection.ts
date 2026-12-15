@@ -5,14 +5,15 @@ import {
   InsufficientScopeError,
 } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { ToolResult, type ToolDefinition, type ToolContext } from "@codemode-mcp-gateway/codemode";
+import { ToolResult, type ToolDefinition } from "@codemode-mcp-gateway/codemode";
 import { createMcpCatalog, ToolCatalog } from "@codemode-mcp-gateway/mcp";
 import { resolveHeaders, type ServerConfiguration } from "../config.ts";
-import { type CredentialStore, type OAuthConnection } from "../auth/credentials.ts";
+import type { CredentialStore, OAuthConnection } from "../auth/credentials.ts";
 import { OAuthSession } from "../auth/session.ts";
 import { AuthorizationError } from "../auth/result.ts";
 import { GatewayError } from "../errors.ts";
 import { toolDefinitions } from "../catalog.ts";
+import { gatewayVersion } from "../version.ts";
 
 export class UpstreamError extends GatewayError {
   constructor(
@@ -25,8 +26,6 @@ export class UpstreamError extends GatewayError {
 }
 
 type ConnectionEvents = {
-  response?: (context: ToolContext, isError: boolean) => void;
-  phase?: (phase: "initialize" | "discovery") => { end: (failed: boolean) => void };
   closed: () => void;
   authorization: {
     failed: (error: AuthorizationError) => void;
@@ -81,6 +80,7 @@ export async function connectUpstream(
     setup.use(session);
   }
 
+  const version = await gatewayVersion();
   const closed = Promise.withResolvers<void>();
   let disconnected = false;
   let initialized = false;
@@ -111,23 +111,22 @@ export async function connectUpstream(
     events.closed();
   };
 
-  const client = new Client({ name: "codemode-mcp-gateway", version: "0.0.0" });
-  const initializing = events.phase?.("initialize");
-  let connecting: Promise<void>;
+  const client = new Client({ name: "codemode-mcp-gateway", version });
+  let spawned = false;
 
-  try {
-    connecting = client.connect(transport, { signal: handshake, timeout: 5_000 });
-  } catch (cause) {
-    initializing?.end(true);
-    throw cause;
-  }
+  const trackSpawn = () => {
+    if (transport instanceof StdioClientTransport && transport.pid !== null) spawned = true;
+  };
 
-  const spawned = transport instanceof StdioClientTransport && transport.pid !== null;
   setup.defer(async () => {
     if (spawned) await closed.promise;
   });
   setup.defer(() => transport.close());
-  setup.defer(() => client.close());
+  setup.defer(async () => {
+    // Capture live stdio PID before client.close() clears transport._process.
+    trackSpawn();
+    await client.close();
+  });
 
   if (transport instanceof StreamableHTTPClientTransport) {
     setup.defer(async () => {
@@ -151,13 +150,11 @@ export async function connectUpstream(
   }
 
   try {
-    await connecting;
+    await client.connect(transport, { signal: handshake, timeout: 5_000 });
+    trackSpawn();
     handshake.throwIfAborted();
     initialized = true;
-    initializing?.end(false);
   } catch (cause) {
-    initializing?.end(true);
-
     if (cause instanceof AuthorizationError) {
       authorizationUnavailable = true;
       throw cause;
@@ -175,17 +172,9 @@ export async function connectUpstream(
   }
 
   let catalog: ToolCatalog;
-  const discovery = events.phase?.("discovery");
-
   try {
-    catalog = await createMcpCatalog(client, {
-      signal,
-      ...(events.response === undefined ? {} : { onToolResponse: events.response }),
-    });
-    discovery?.end(false);
+    catalog = await createMcpCatalog(client, { signal });
   } catch (cause) {
-    discovery?.end(true);
-
     if (cause instanceof AuthorizationError) {
       authorizationUnavailable = true;
       throw cause;

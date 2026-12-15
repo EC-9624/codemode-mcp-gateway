@@ -1,6 +1,5 @@
-import { constants, promises } from "node:fs";
-import { homedir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { promises } from "node:fs";
+import { join } from "node:path";
 import {
   credentialName,
   Credentials,
@@ -8,6 +7,12 @@ import {
   type OAuthConnection,
 } from "./credentials.ts";
 import { AuthResult } from "./result.ts";
+import {
+  hasErrorCode,
+  inspectPrivateDirectory,
+  openPrivateFile,
+  resolveStateDirectory,
+} from "../private-fs.ts";
 
 /**
  * Plaintext snapshots protected by owner-only filesystem permissions (inherited ACLs on Windows).
@@ -77,13 +82,11 @@ export function fileCredentialStore(
 
       // Replacement must refuse an existing unsafe path just as load() does, even
       // though publishing the new snapshot uses rename rather than an in-place write.
-      const opened = await openCredential(location.value.path);
-      if (!opened.ok) return opened;
+      const existing = await verifyCredential(location.value.path);
+      if (!existing.ok) return existing;
 
-      const content = JSON.stringify(parsed.data) + "\n";
       try {
-        await opened.value?.close();
-        await writeSnapshot(location.value.path, content);
+        await writeSnapshot(location.value.path, JSON.stringify(parsed.data) + "\n");
       } catch (cause) {
         return AuthResult.failure(
           "storage",
@@ -102,16 +105,15 @@ export function fileCredentialStore(
 
       if (!directory.value) return AuthResult.success(undefined);
 
-      const opened = await openCredential(location.value.path);
-      if (!opened.ok) return opened;
+      const existing = await verifyCredential(location.value.path);
+      if (!existing.ok) return existing;
 
-      if (opened.value === undefined) return AuthResult.success(undefined);
+      if (!existing.value) return AuthResult.success(undefined);
 
       try {
-        await opened.value.close();
         await promises.unlink(location.value.path);
       } catch (cause) {
-        if (!hasCode(cause, "ENOENT"))
+        if (!hasErrorCode(cause, "ENOENT"))
           return AuthResult.failure(
             "storage",
             "Could not remove the OAuth credential file.",
@@ -125,110 +127,83 @@ export function fileCredentialStore(
 }
 
 function credentialLocation(connection: OAuthConnection, directory: string | undefined) {
-  const xdg = process.env.XDG_STATE_HOME;
-  if (directory !== undefined && !isAbsolute(directory))
-    return AuthResult.failure(
-      "invalid",
-      "The OAuth credential directory must be an absolute path.",
-    );
-
-  if (directory === undefined && xdg !== undefined && xdg !== "" && !isAbsolute(xdg))
-    return AuthResult.failure("invalid", "XDG_STATE_HOME must be an absolute path.");
+  const root = resolveStateDirectory("The OAuth credential directory", "credentials", directory);
+  if (!root.ok) return AuthResult.failure("invalid", root.message);
 
   const url = URL.parse(connection.url);
   if (url === null)
     return AuthResult.failure("invalid", "The OAuth upstream URL must be absolute.");
 
-  const root =
-    directory === undefined
-      ? join(xdg || join(homedir(), ".local", "state"), "codemode-mcp-gateway", "credentials")
-      : resolve(directory);
-
   return AuthResult.success({
-    directory: root,
-    path: join(root, credentialName(connection) + ".json"),
+    directory: root.path,
+    path: join(root.path, credentialName(connection) + ".json"),
     url: url.href,
   });
 }
 
 async function privateDirectory(path: string, create: boolean): Promise<AuthResult<boolean>> {
-  try {
-    if (create) await promises.mkdir(path, { recursive: true, mode: 0o700 });
+  const result = await inspectPrivateDirectory(path, create);
+  if (result.ok) return AuthResult.success(result.exists);
 
-    const info = await promises.lstat(path);
-    if (
-      !info.isDirectory() ||
-      (process.platform !== "win32" &&
-        ((info.mode & 0o777) !== 0o700 ||
-          (process.getuid !== undefined && info.uid !== process.getuid())))
-    )
-      return AuthResult.failure(
-        "storage",
-        "The OAuth credential directory must be owned by this user, not symlinked, and have mode 0700.",
-      );
-
-    return AuthResult.success(true);
-  } catch (cause) {
-    if (!create && hasCode(cause, "ENOENT")) return AuthResult.success(false);
-
+  if (result.kind === "unsafe")
     return AuthResult.failure(
       "storage",
-      "Could not access the private OAuth credential directory.",
-      cause,
+      "The OAuth credential directory must be owned by this user, not symlinked, and have mode 0700.",
     );
-  }
+
+  return AuthResult.failure(
+    "storage",
+    "Could not access the private OAuth credential directory.",
+    result.cause,
+  );
 }
 
 /** Transfers the opened handle only after validating it; missing is distinct from unreadable. */
 async function openCredential(path: string) {
-  let file;
-  try {
-    // Reject symlinks at open and avoid waiting on a FIFO before the regular-file check.
-    file = await promises.open(
-      path,
-      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-    );
-  } catch (cause) {
-    if (hasCode(cause, "ENOENT")) return AuthResult.success(undefined);
+  const opened = await openPrivateFile(path);
+  if (opened.ok) return AuthResult.success(opened.file);
 
+  if (opened.kind === "unsafe")
     return AuthResult.failure(
       "storage",
-      "Could not open the non-symlinked OAuth credential file.",
-      cause,
+      "The OAuth credential file must be a regular file owned by this user with mode 0600.",
     );
-  }
 
-  let accepted = false;
+  if (opened.kind === "stat")
+    return AuthResult.failure(
+      "storage",
+      "Could not inspect the OAuth credential file.",
+      opened.cause,
+    );
+
+  return AuthResult.failure(
+    "storage",
+    "Could not open the non-symlinked OAuth credential file.",
+    opened.cause,
+  );
+}
+
+async function verifyCredential(path: string): Promise<AuthResult<boolean>> {
+  const opened = await openCredential(path);
+  if (!opened.ok) return opened;
+
+  if (opened.value === undefined) return AuthResult.success(false);
+
   try {
-    const info = await file.stat();
-    if (
-      !info.isFile() ||
-      (process.platform !== "win32" &&
-        ((info.mode & 0o777) !== 0o600 ||
-          (process.getuid !== undefined && info.uid !== process.getuid())))
-    )
-      return AuthResult.failure(
-        "storage",
-        "The OAuth credential file must be a regular file owned by this user with mode 0600.",
-      );
-
-    accepted = true;
-
-    return AuthResult.success(file);
+    await opened.value.close();
   } catch (cause) {
     return AuthResult.failure("storage", "Could not inspect the OAuth credential file.", cause);
-  } finally {
-    if (!accepted) await file.close();
   }
+
+  return AuthResult.success(true);
 }
 
 async function writeSnapshot(path: string, content: string): Promise<void> {
   const temporary = path + "." + crypto.randomUUID() + ".tmp";
-  const file = await promises.open(temporary, "wx", 0o600);
   try {
     // Close before replacement for Windows. Readers see only the old or new complete snapshot.
     {
-      await using owned = file;
+      await using owned = await promises.open(temporary, "wx", 0o600);
       await owned.writeFile(content, "utf8");
       await owned.sync();
     }
@@ -237,8 +212,4 @@ async function writeSnapshot(path: string, content: string): Promise<void> {
   } finally {
     await promises.rm(temporary, { force: true });
   }
-}
-
-function hasCode(cause: unknown, code: string): boolean {
-  return cause instanceof Error && "code" in cause && cause.code === code;
 }

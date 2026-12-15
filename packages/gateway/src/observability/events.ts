@@ -1,5 +1,5 @@
-import { type SandboxResult } from "@codemode-mcp-gateway/codemode";
-import { type ServerStatus } from "../server-status.ts";
+import type { SandboxResult } from "@codemode-mcp-gateway/codemode";
+import type { ServerStatus } from "../server-status.ts";
 
 export type Transport = "http" | "stdio" | "embedded";
 export type SessionContext = { "gw.transport": Transport; "gw.session.id": string };
@@ -104,17 +104,7 @@ export type GatewayEvent =
       attributes:
         | { "gw.logging.failure": "sink" }
         | { "gw.logging.failure": "backpressure"; "gw.logging.dropped": number };
-    }
-  | {
-      name: "gw.telemetry.failed";
-      attributes: { "gw.component": "traces" | "metrics" | "shutdown" };
     };
-
-export type LogTraceContext = {
-  readonly traceId: string;
-  readonly spanId: string;
-  readonly traceFlags: number;
-};
 
 export type GatewayLog = {
   readonly timestamp: string;
@@ -129,9 +119,6 @@ export type GatewayLog = {
     "service.instance.id": string;
   };
   readonly instrumentationScope: { name: string; version: string };
-  readonly traceId?: string;
-  readonly spanId?: string;
-  readonly traceFlags?: number;
 };
 
 export function executionOutcome(result: SandboxResult): ExecutionOutcome {
@@ -187,8 +174,6 @@ export function describeEvent(
       return warn("Full output could not be saved.");
     case "gw.logging.failed":
       return warn("Log delivery failed; execution is unaffected.");
-    case "gw.telemetry.failed":
-      return warn("Telemetry delivery failed; execution is unaffected.");
   }
 }
 

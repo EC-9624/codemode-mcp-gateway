@@ -33,7 +33,7 @@ your shell configuration. The installation script supports macOS/Linux and has
 been tested on macOS arm64. Run builds serially within one checkout.
 This is one executable for the build
 machine's platform, not a universal binary. It includes the gateway and internal
-libraries, Bun runtime, worker entry, version metadata, and QuickJS WASM assets.
+libraries, Bun runtime, worker entry, version metadata, and the QuickJS `release-sync` WASM asset.
 No checkout, `node_modules`, sibling `package.json`, or external Bun executable is
 needed at runtime. Configured local upstreams can still require their own tools
 and runtimes. Automated standalone execution checks verify the host platform only.
@@ -247,15 +247,10 @@ and `public error message`. Tool pagination hints go to stderr when piped. JSON
 stays complete, including service metadata for status. HTTP startup/state messages
 are human-readable on terminal stderr; redirected HTTP and stdio events use structured
 JSON lines with service/session/execution metadata. `GW_LOG_LEVEL` selects `debug`,
-`info` (default), `warn`, or `error`. Logs do not export to a collector or include code,
-arguments, results, or raw exception messages. See the package's structured logging
-section for the data shape and inherited-upstream-stderr limitation.
-
-Metrics/tracing is separately opt-in: set `OTEL_EXPORTER_OTLP_ENDPOINT` to an
-OTLP/HTTP protobuf collector before `gw serve`. This exports execution/call timing,
-connection health, capacity, and session counts—not logs or payloads. Per-signal
-endpoints, headers, exporters, timeout limits, and ownership are documented in the
-package's [metrics and traces](../packages/gateway/README.md#metrics-and-traces) section.
+`info` (default), `warn`, or `error`. Logs stay local to stderr without network export
+and do not include code, arguments, results, or raw exception messages. See the
+package's [structured logging](../packages/gateway/README.md#structured-logging) section
+for the data shape and inherited-upstream-stderr limitation.
 
 ```sh
 bun run gw auth login notion --config packages/gateway/examples/multi.json

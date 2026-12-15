@@ -1,4 +1,4 @@
-import { type ToolList } from "../tool-list.ts";
+import type { ToolList } from "../tool-list.ts";
 import {
   plainText,
   table,

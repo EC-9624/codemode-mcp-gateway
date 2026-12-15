@@ -1,11 +1,15 @@
-import { mkdir, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { readConfiguration } from "../config.ts";
 import { GatewayError } from "../errors.ts";
 import { prepareHttpToken } from "../http/token.ts";
+import { hasErrorCode } from "../private-fs.ts";
 
 /** Prepare only gateway-owned files. Upstream definitions, clients, and supervision stay user-managed. */
 export async function setup(path: string, transport?: "stdio" | "http"): Promise<void> {
+  // Validate the config target before creating an HTTP token so obstructed paths leave no orphan token.
+  await checkConfigTarget(path);
+
   // Only explicit HTTP setup reads or provisions the gateway credential.
   const token = transport === "http" ? await prepareHttpToken() : undefined;
   try {
@@ -22,7 +26,7 @@ export async function setup(path: string, transport?: "stdio" | "http"): Promise
     });
     created = true;
   } catch (cause) {
-    if (!(cause instanceof Error) || !("code" in cause) || cause.code !== "EEXIST")
+    if (!hasErrorCode(cause, "EEXIST"))
       throw new GatewayError(
         "Could not create the gateway configuration. Existing files were not replaced.",
         { cause },
@@ -90,4 +94,42 @@ export async function setup(path: string, transport?: "stdio" | "http"): Promise
   }
 
   console.log(`For OAuth upstreams: gw auth login <server> ${configFlag}`);
+}
+
+async function checkConfigTarget(path: string): Promise<void> {
+  try {
+    const info = await stat(path);
+    if (!info.isFile())
+      throw new GatewayError(
+        "The configuration path must refer to a regular file. Existing paths were not replaced.",
+      );
+
+    return;
+  } catch (cause) {
+    if (cause instanceof GatewayError) throw cause;
+
+    if (hasErrorCode(cause, "ENOTDIR"))
+      throw new GatewayError("Could not create the gateway configuration directory.", { cause });
+
+    if (!hasErrorCode(cause, "ENOENT"))
+      throw new GatewayError(
+        "Could not inspect the gateway configuration. Existing paths were not replaced.",
+        { cause },
+      );
+  }
+
+  try {
+    await lstat(path);
+  } catch (cause) {
+    if (hasErrorCode(cause, "ENOENT")) return;
+
+    throw new GatewayError(
+      "Could not inspect the gateway configuration. Existing paths were not replaced.",
+      { cause },
+    );
+  }
+
+  throw new GatewayError(
+    "Could not inspect the gateway configuration. Existing paths were not replaced.",
+  );
 }

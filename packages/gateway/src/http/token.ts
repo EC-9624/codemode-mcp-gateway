@@ -1,10 +1,14 @@
 import { randomBytes } from "node:crypto";
-import { constants } from "node:fs";
-import { link, lstat, mkdir, open, rm } from "node:fs/promises";
-import { homedir } from "node:os";
-import { dirname, isAbsolute, join } from "node:path";
+import { link, open, rm } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { z } from "zod";
 import { GatewayError } from "../errors.ts";
+import {
+  hasErrorCode,
+  inspectPrivateDirectory,
+  openPrivateFile,
+  resolveStateDirectory,
+} from "../private-fs.ts";
 
 export const httpCredential = z
   .string()
@@ -37,25 +41,20 @@ export async function prepareHttpToken(): Promise<
   const path = tokenPath();
   if ((await readToken(path)) !== undefined) return { source: "file", path, created: false };
 
-  try {
-    await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-  } catch (cause) {
-    throw new GatewayError("Could not create the private HTTP token directory.", { cause });
-  }
-
-  await privateDirectory(dirname(path));
+  await privateDirectory(dirname(path), true);
   const pending = join(dirname(path), `.token-${crypto.randomUUID()}`);
-  let file;
-  try {
-    file = await open(pending, "wx", 0o600);
-  } catch (cause) {
-    throw new GatewayError("Could not create the private HTTP token file.", { cause });
-  }
-
-  await using owned = file;
   let created = true;
+
   try {
+    let file;
     try {
+      file = await open(pending, "wx", 0o600);
+    } catch (cause) {
+      throw new GatewayError("Could not create the private HTTP token file.", { cause });
+    }
+
+    try {
+      await using owned = file;
       await owned.writeFile(randomBytes(32).toString("hex") + "\n");
       await owned.sync();
     } catch (cause) {
@@ -66,7 +65,7 @@ export async function prepareHttpToken(): Promise<
       // Publish complete bytes without replacing a concurrent setup's credential.
       await link(pending, path);
     } catch (cause) {
-      if (!(cause instanceof Error) || !("code" in cause) || cause.code !== "EEXIST")
+      if (!hasErrorCode(cause, "EEXIST"))
         throw new GatewayError("Could not save the private HTTP token.", { cause });
 
       created = false;
@@ -84,11 +83,10 @@ export async function prepareHttpToken(): Promise<
 }
 
 function tokenPath(): string {
-  const xdg = process.env.XDG_STATE_HOME;
-  if (xdg !== undefined && xdg !== "" && !isAbsolute(xdg))
-    throw new GatewayError("XDG_STATE_HOME must be an absolute path.");
+  const location = resolveStateDirectory("The HTTP token directory");
+  if (!location.ok) throw new GatewayError(location.message);
 
-  return join(xdg || join(homedir(), ".local/state"), "codemode-mcp-gateway/token");
+  return join(location.path, "token");
 }
 
 function environmentToken(): string {
@@ -101,62 +99,61 @@ function environmentToken(): string {
   return parsed.data;
 }
 
-async function privateDirectory(path: string): Promise<boolean> {
-  let info;
-  try {
-    info = await lstat(path);
-  } catch (cause) {
-    if (cause instanceof Error && "code" in cause && cause.code === "ENOENT") return false;
+async function privateDirectory(path: string, create: boolean): Promise<boolean> {
+  const result = await inspectPrivateDirectory(path, create);
+  if (result.ok) return result.exists;
 
-    throw new GatewayError("Could not inspect the HTTP token directory.", { cause });
-  }
-
-  if (
-    !info.isDirectory() ||
-    (info.mode & 0o777) !== 0o700 ||
-    (process.getuid !== undefined && info.uid !== process.getuid())
-  )
+  if (result.kind === "unsafe")
     throw new GatewayError(
       "The HTTP token directory must be owned by this user, not symlinked, and have mode 0700.",
     );
 
-  return true;
+  throw new GatewayError(
+    create
+      ? "Could not create the private HTTP token directory."
+      : "Could not inspect the HTTP token directory.",
+    { cause: result.cause },
+  );
 }
 
 async function readToken(path: string): Promise<string | undefined> {
-  if (!(await privateDirectory(dirname(path)))) return undefined;
+  if (!(await privateDirectory(dirname(path), false))) return undefined;
 
-  let file;
-  try {
-    // Reject symlinks at open and avoid waiting on a FIFO before the regular-file check.
-    file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-  } catch (cause) {
-    if (cause instanceof Error && "code" in cause && cause.code === "ENOENT") return undefined;
+  const opened = await openPrivateFile(path);
+  if (!opened.ok) {
+    if (opened.kind === "unsafe")
+      throw new GatewayError(
+        "The HTTP token file must be a regular file owned by this user with mode 0600.",
+      );
+
+    if (opened.kind === "stat")
+      throw new GatewayError("Could not inspect the HTTP token file.", { cause: opened.cause });
 
     throw new GatewayError(
       "Could not open the HTTP token file. It must be a readable, non-symlinked private file.",
-      { cause },
+      { cause: opened.cause },
     );
   }
 
-  await using owned = file;
-  const info = await owned.stat();
-  if (
-    !info.isFile() ||
-    (info.mode & 0o777) !== 0o600 ||
-    (process.getuid !== undefined && info.uid !== process.getuid())
-  )
-    throw new GatewayError(
-      "The HTTP token file must be a regular file owned by this user with mode 0600.",
-    );
+  if (opened.file === undefined) return undefined;
 
-  // Allow a 256-byte ASCII token plus CRLF; reject oversized files before reading them.
-  if (info.size > 258)
-    throw new GatewayError(
-      "The HTTP token file is invalid. It must contain one private token of 32–256 letters, digits, underscores, or hyphens.",
-    );
+  let content: string;
+  try {
+    await using owned = opened.file;
+    // Allow a 256-byte ASCII token plus CRLF; reject oversized files before reading them.
+    if (opened.info.size > 258)
+      throw new GatewayError(
+        "The HTTP token file is invalid. It must contain one private token of 32–256 letters, digits, underscores, or hyphens.",
+      );
 
-  const parsed = httpCredential.safeParse((await owned.readFile("utf8")).trim());
+    content = await owned.readFile("utf8");
+  } catch (cause) {
+    if (cause instanceof GatewayError) throw cause;
+
+    throw new GatewayError("Could not read the HTTP token file.", { cause });
+  }
+
+  const parsed = httpCredential.safeParse(content.trim());
   if (!parsed.success)
     throw new GatewayError(
       "The HTTP token file is invalid. It must contain one private token of 32–256 letters, digits, underscores, or hyphens.",

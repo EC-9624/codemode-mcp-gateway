@@ -1,6 +1,6 @@
 import { ToolResult, type SandboxTool, type ToolDefinition } from "@codemode-mcp-gateway/codemode";
 import { createDiscoveryTools, type ToolCatalog } from "@codemode-mcp-gateway/mcp";
-import { type ServerStatus } from "./server-status.ts";
+import type { ServerStatus } from "./server-status.ts";
 
 /** Bind discovery to a fixed catalog/status revision; connection lifetimes stay with the gateway. */
 export function discoveryBindings(

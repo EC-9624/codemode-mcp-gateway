@@ -1,4 +1,4 @@
-import { type ServerStatus } from "../server-status.ts";
+import type { ServerStatus } from "../server-status.ts";
 
 export type OutputMode = { kind: "terminal"; width: number } | { kind: "pipe" };
 export type TextOutput = { stdout: string; stderr: string };
@@ -11,7 +11,9 @@ export function outputMode(stream: { isTTY?: boolean; columns?: number }): Outpu
 
 /** Keep a record on one line and never let upstream metadata supply terminal escapes. */
 export function plainText(text: string): string {
-  return Bun.stripANSI(text).replace(/\s+/gu, " ").trim();
+  return Bun.stripANSI(text)
+    .replace(/[\s\p{Cc}]+/gu, " ")
+    .trim();
 }
 
 export function wrapText(text: string, width: number): string {

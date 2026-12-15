@@ -60,25 +60,25 @@ package-root catalog/discovery API; scoring/tokenization remain internal.
 | `http/`                            | Authenticated loopback HTTP, management endpoints, and HTTP session lifetime              |
 | `stdio/`                           | Stdio process serving and EOF-driven shutdown                                             |
 | `cli/`                             | Command parsing, dispatch, setup, selection, and terminal/pipe presentation               |
-| `observability/`                   | Allowlisted events, logging, metrics, and tracing                                         |
+| `observability/`                   | Allowlisted events, local structured logging, and execution correlation                   |
 
 Data contracts sit below their producers and consumers. For example, HTTP response
-validation, CLI rendering, telemetry, and `Upstream` all depend on
+validation, CLI rendering, logging, and `Upstream` all depend on
 `server-status.ts`; none needs to import `Upstream` merely to describe status.
 Event state types derive from that same contract rather than maintaining another
 list of states.
 
 ## Resource ownership
 
-| Owner                                 | Owned resources and cleanup boundary                                                                                      |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `CodeExecutor` / execution supervisor | Fixed execution policy; each admitted execution owns a worker and its termination                                         |
-| Worker-local engine                   | Fresh QuickJS VM, bridge handles, and guest execution cleanup                                                             |
-| MCP adapter                           | Its request cancellation and execution/output drain; the executor and upstream client remain borrowed                     |
-| `Gateway`                             | Executor, upstreams, maintenance, and created MCP servers; injected logger/telemetry remain borrowed                      |
-| `Upstream` / connection               | Transport, MCP client, OAuth session, and catalog revision; retired connections stay alive while executions retain them   |
-| `GatewayHttpServer`                   | HTTP listener and HTTP MCP sessions; the gateway remains borrowed                                                         |
-| `serve` / `serveHttp`                 | Serving lifetime, scoped process listeners, and environment-created telemetry; caller-supplied telemetry remains borrowed |
+| Owner                                 | Owned resources and cleanup boundary                                                                                    |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `CodeExecutor` / execution supervisor | Fixed execution policy; each admitted execution owns a worker and its termination                                       |
+| Worker-local engine                   | Fresh QuickJS VM, bridge handles, and guest execution cleanup                                                           |
+| MCP adapter                           | Its request cancellation and execution/output drain; the executor and upstream client remain borrowed                   |
+| `Gateway`                             | Executor, upstreams, maintenance, and created MCP servers; injected logger remains borrowed                             |
+| `Upstream` / connection               | Transport, MCP client, OAuth session, and catalog revision; retired connections stay alive while executions retain them |
+| `GatewayHttpServer`                   | HTTP listener and HTTP MCP sessions; the gateway remains borrowed                                                       |
+| `serve` / `serveHttp`                 | Serving lifetime, gateway/transport cleanup, and scoped process listeners                                               |
 
 Recovery publishes new catalogs for later executions without changing bindings
 already retained by running scripts. Shutdown drains execution and output before
@@ -95,7 +95,7 @@ stdio must observe EOF, including during initialization.
 
 The concrete structural issue was `ServerStatus` living inside
 `upstream/upstream.ts`. This made management validators depend on connection/auth
-implementation and created type-level cycles through catalog and telemetry.
+implementation and created type-level cycles through catalog and logging.
 Moving it to `server-status.ts` removes those cycles without changing the public
 package API or wire format.
 

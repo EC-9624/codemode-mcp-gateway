@@ -310,6 +310,8 @@ export async function discoverOAuth(
     // A successful probe may open an SSE stream; discovery only needs the headers.
     await response.body?.cancel();
 
+    if (discoveryFailure !== undefined) return discoveryFailure;
+
     const challenge = response.status === 401 ? extractWWWAuthenticateParams(response) : {};
     const resourceMetadataUrl = challenge.resourceMetadataUrl;
     challengeScope = challenge.scope;
@@ -344,6 +346,8 @@ export async function discoverOAuth(
     );
   }
 
+  const seen = new Set<string>();
+  const endpoints: string[] = [];
   for (const endpoint of [
     metadata.authorization_endpoint,
     metadata.token_endpoint,
@@ -351,9 +355,27 @@ export async function discoverOAuth(
   ]) {
     if (endpoint === undefined) continue;
 
-    const permitted = await oauthEndpoint(endpoint, connection.url, oauthDeadline(signal));
-    if (!permitted.ok) return permitted;
+    // Endpoints sharing a clean origin exercise identical scheme/DNS/SSRF rules.
+    const url = URL.parse(endpoint);
+
+    const key =
+      url !== null && url.username === "" && url.password === "" && url.hash === ""
+        ? url.origin
+        : endpoint;
+
+    if (seen.has(key)) continue;
+
+    seen.add(key);
+    endpoints.push(endpoint);
   }
+
+  const deadline = oauthDeadline(signal);
+
+  const checks = await Promise.all(
+    endpoints.map((endpoint) => oauthEndpoint(endpoint, connection.url, deadline)),
+  );
+
+  for (const check of checks) if (!check.ok) return check;
 
   const resource = info.resourceMetadata?.resource ?? null;
   if (resource !== null) {

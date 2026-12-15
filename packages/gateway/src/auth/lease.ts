@@ -1,9 +1,8 @@
-import { mkdir, stat } from "node:fs/promises";
-import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { credentialName, type CredentialStore, type OAuthConnection } from "./credentials.ts";
 import { AuthResult, AuthorizationError } from "./result.ts";
+import { hasErrorCode, inspectPrivateDirectory, resolveStateDirectory } from "../private-fs.ts";
 
 export type CredentialLease = AsyncDisposable & {
   /** Aborted only when ownership is lost, not when an individual caller cancels. */
@@ -18,30 +17,32 @@ export async function acquireLease(
   directory?: string,
   options: { signal?: AbortSignal; waitMs?: number } = {},
 ): Promise<AuthResult<CredentialLease>> {
-  const xdg = process.env.XDG_STATE_HOME;
-  if (directory === undefined && xdg !== undefined && xdg !== "" && !isAbsolute(xdg))
-    return AuthResult.failure("invalid", "XDG_STATE_HOME must be an absolute path.");
-
-  const path =
-    directory ?? join(xdg || join(homedir(), ".local", "state"), "codemode-mcp-gateway", "locks");
+  const location = resolveStateDirectory("The OAuth lock directory", "locks", directory);
+  if (!location.ok) return AuthResult.failure("invalid", location.message);
 
   const lost = new AbortController();
   const deadline = performance.now() + (options.waitMs ?? 25_000);
   let release: (() => Promise<void>) | undefined;
 
-  try {
-    await mkdir(path, { recursive: true, mode: 0o700 });
-    const info = await stat(path);
-    if (
-      !info.isDirectory() ||
-      (process.getuid !== undefined && (info.uid !== process.getuid() || (info.mode & 0o077) !== 0))
-    ) {
+  const inspected = await inspectPrivateDirectory(location.path, true);
+  if (!inspected.ok) {
+    if (options.signal?.aborted)
+      return AuthResult.failure("cancelled", "OAuth lock acquisition was cancelled.");
+
+    if (inspected.kind === "unsafe")
       return AuthResult.failure(
         "invalid",
-        "The OAuth lock directory must be owned by this user and have mode 0700.",
+        "The OAuth lock directory must be owned by this user, not symlinked, and have mode 0700.",
       );
-    }
 
+    return AuthResult.failure(
+      "unavailable",
+      "Could not acquire the OAuth credential lock.",
+      inspected.cause,
+    );
+  }
+
+  try {
     // proper-lockfile installs exit cleanup. Load it only when an operation needs a lock.
     const { lock } = await import("proper-lockfile");
     while (release === undefined) {
@@ -49,7 +50,7 @@ export async function acquireLease(
         return AuthResult.failure("cancelled", "OAuth lock acquisition was cancelled.");
 
       try {
-        release = await lock(join(path, credentialName(connection) + ".credentials"), {
+        release = await lock(join(location.path, credentialName(connection) + ".credentials"), {
           // This is a lock marker, not an existing credential file to resolve.
           realpath: false,
           stale: 20_000,
@@ -67,8 +68,7 @@ export async function acquireLease(
             ),
         });
       } catch (cause) {
-        if (!(cause instanceof Error) || !("code" in cause) || cause.code !== "ELOCKED")
-          throw cause;
+        if (!hasErrorCode(cause, "ELOCKED")) throw cause;
 
         const remaining = deadline - performance.now();
         if (remaining <= 0)
