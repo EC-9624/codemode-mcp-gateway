@@ -72,6 +72,9 @@ the behavioral specification.
 Give each public contract one primary owner and an explicit expected result.
 Another boundary needs a test only when crossing it adds a distinct failure risk.
 Two implementations agreeing does not establish that either one is correct.
+Every runtime export in `packages/*/src/index.ts` (including its public options and
+lifecycle hooks) should have a named owning `describe(...)` block; keep internal
+helpers unexported.
 
 - Use representative input classes and field-specific limits through the owning
   interface. Avoid repeating one shared validation rule across every caller and
@@ -104,6 +107,9 @@ inside an omnibus test. Neither a test-count target nor a coverage percentage is
 - Name the expected behavior and relevant condition: `returns cancelled when the
   caller aborts before startup`.
 - Keep one behavior per test. Multiple assertions can establish that behavior.
+  Treat ~40 lines as a soft length cap: if a test grows longer, either split
+  independent behaviors or move mechanical setup into a file-local helper while
+  keeping policy inputs, ordering, and assertions visible.
 - Separate setup, action, and assertions with blank lines. Use short comments for
   non-obvious ordering; ordinary tests do not need section-label comments.
 - Keep inputs and expected outcomes visible. Prefer explicit expected data over
@@ -111,8 +117,10 @@ inside an omnibus test. Neither a test-count target nor a coverage percentage is
 - Use `test.each` or loops that register separately named tests for data variations.
   Give different event sequences separate tests rather than branching on a scenario flag.
 - Avoid generic fixture builders and deeply nested setup/action/assertion expressions.
-- Use specific matchers and assertion-based narrowing when supported. An unexpected
-  result variant must fail, never silently skip the meaningful assertions.
+- Never guard `expect(...)` inside `if (x instanceof ...)` or `if (result.ok)`.
+  Narrow unexpected variants by failing loudly (`if (!(x instanceof Error)) throw ...`)
+  or using assertion helpers (`rejectionOf`, `executionErrorOf`), so an unexpected
+  variant never silently skips meaningful assertions.
 
 Before finishing a test, ask: **Can someone understand its scenario, action, and
 expected outcome by reading this test alone?** Use the team's working language
@@ -137,6 +145,18 @@ test("returns cancelled when the caller aborts before startup", async () => {
 ```
 
 ## Dependencies, ordering, and cleanup
+
+### Right harness for each tier
+
+Pick the lightest real harness that proves the contract rather than defaulting to
+child processes or real-time sleeps:
+
+| Contract tier                                                                                                                             | Preferred harness                                                                           | Avoid                                                 |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Pure logic (`bm25`, `search`, `config`, `output`, `cli/command`)                                                                          | Direct in-process `test(...)`                                                               | Workers, HTTP listeners, subprocesses                 |
+| Async state, retries & deadlines (`Gateway`, `OAuthSession`, `CodeExecutor`)                                                              | Real collaborators + explicit `Promise.withResolvers` gates + scoped `Date.now` clock spies | Arbitrary `Bun.sleep(...)` waits for backoff/ordering |
+| Transport & CLI rendering (`GatewayHttpServer`, `CodemodeServer`, `cli/main`)                                                             | In-process `main()`, `InMemoryTransport`, or loopback `Bun.serve`                           | Spawning `bun src/cli.ts` for parsing/formatting      |
+| Process & packaging boundaries (`cli.ts` exit codes/TTY, `SIGINT`/`SIGTERM`, multi-process locks, `verify-packages`, `verify-standalone`) | Small, targeted subprocess checks via `tests/support/subprocess.ts`                         | Repeating logic already covered in-process            |
 
 ### Explicit setup, support helpers, and hooks
 

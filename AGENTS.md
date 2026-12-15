@@ -171,9 +171,15 @@ Make states, failures, and ownership explicit. Keep the implementation simple.
 - The unit is a cohesive public module. Start contract tests through the package's
   supported interface, using package-root imports. Exercise internal functions through
   their owning module rather than creating a suite for each helper or source file.
-- Keep explicit expected results and one primary owner per contract. Additional
-  boundary tests must protect a distinct failure risk. Prefer strengthening an existing
-  scenario to adding another case; use representative inputs rather than exhaustive matrices.
+- Keep explicit expected results and one primary owner per contract. Every
+  runtime export in `packages/*/src/index.ts` (including public options and lifecycle
+  hooks) should have a named owning `describe(...)` block. Additional boundary tests
+  must protect a distinct failure risk. Prefer strengthening an existing scenario to
+  adding another case; use representative inputs rather than exhaustive matrices.
+- Pick the lightest real harness that proves the contract: in-process `test(...)`
+  for pure logic and CLI parsing/rendering, explicit gates and scoped `Date.now`
+  spies for async retries/ordering, and targeted subprocesses only for OS/process
+  boundaries (TTY, signals, exit codes, multi-process locks, packed installs).
 - Each package owns a flat `tests/` directory organized by public subject, with
   focused subject files when needed. Do not split suites into unit/component/integration
   directories. Keep a small set of real process and packed-consumer checks for guarantees
@@ -182,8 +188,10 @@ Make states, failures, and ownership explicit. Keep the implementation simple.
 - Do not export implementation helpers solely for tests. Retain a private-boundary
   probe only when it proves an important ownership or infrastructure guarantee that
   cannot reasonably be observed through the public API; document that reason near the probe.
-- Keep one behavior per test, with visible setup, action, and assertions. Use named
-  table cases for data variations; separate scenarios with different event sequences.
+- Keep one behavior per test, with visible setup, action, and assertions. Treat
+  ~40 lines as a soft cap per test—split independent behaviors or extract mechanical
+  setup into a file-local helper when a test grows longer. Use named table cases for
+  data variations; separate scenarios with different event sequences.
 - Share mechanical setup in `tests/support/`; keep scenario inputs, ordering, and
   expected outcomes visible in the test. Executable fixtures belong in `tests/fixtures/`.
 - Prefer DAMP over DRY: use explicit meaningful data and consistent local names;
@@ -196,8 +204,10 @@ Make states, failures, and ownership explicit. Keep the implementation simple.
 - Use explicit start/release gates for ordering contracts; use real timers when
   timing is the behavior under test.
 - Give independent contracts separate tests and table variations descriptive names.
-- Use `rejectionOf` from `tests/support/rejection.ts` when inspecting rejection reasons;
-  it fails on fulfillment rather than treating resolved values as failures.
+- Never guard `expect(...)` inside `if (x instanceof ...)` or `if (result.ok)`:
+  narrow unexpected variants by failing loudly (`if (...) throw new Error(...)`) or
+  using helpers like `rejectionOf` from `tests/support/rejection.ts`, which fails on
+  fulfillment rather than treating resolved values as failures.
 - Do not duplicate implementation logic inside tests.
 - Prefer real QuickJS execution over mocks.
 - Allow narrowly scoped fault injection for infrastructure failures that cannot
