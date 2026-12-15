@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { getEventListeners } from "node:events";
-import { Client, type Tool } from "@modelcontextprotocol/client";
-import { McpServer } from "@modelcontextprotocol/server";
+import { Client, type CallToolResult, type Tool } from "@modelcontextprotocol/client";
+import { McpServer, ProtocolError, ProtocolErrorCode } from "@modelcontextprotocol/server";
 import { ToolResult, type ToolContext } from "@codemode-mcp-gateway/codemode";
 import { createMcpCatalog } from "@codemode-mcp-gateway/mcp";
 import { createMcpServer } from "./fixtures/mcp-tools.ts";
@@ -86,6 +86,118 @@ describe("createMcpCatalog discovery", () => {
     expect(result).toEqual(
       ToolResult.success({ content: [{ type: "text", text: "private response" }], isError: true }),
     );
+  });
+
+  const nonErrorResponses: { name: string; response: CallToolResult }[] = [
+    { name: "explicit isError: false", response: { content: [], isError: false } },
+    { name: "omitted isError", response: { content: [] } },
+  ];
+
+  test.each(nonErrorResponses)(
+    "response observers receive isError: false for $name",
+    async ({ response }) => {
+      const server = toolServer([{ name: "note", inputSchema: { type: "object" } }]);
+      server.server.setRequestHandler("tools/call", () => response);
+      await using connection = await connectMcp(server);
+      const observed: { context: ToolContext; isError: boolean }[] = [];
+
+      const catalog = await createMcpCatalog(connection.client, {
+        onToolResponse: (context, isError) => observed.push({ context, isError }),
+      });
+
+      const context = { signal: new AbortController().signal, callId: 7 };
+      const result = await requireTool(catalog, "note")({}, context);
+
+      expect(observed).toEqual([{ context, isError: false }]);
+      expect(observed[0]?.context).toBe(context);
+      expect(result).toEqual(ToolResult.success(response));
+    },
+  );
+
+  test("response observers are not invoked on validation failure, ProtocolError, or unknown exceptions", async () => {
+    const server = toolServer([
+      {
+        name: "note",
+        inputSchema: {
+          type: "object",
+          properties: { count: { type: "number" } },
+          required: ["count"],
+        },
+      },
+    ]);
+
+    server.server.setRequestHandler("tools/call", () => {
+      throw new ProtocolError(ProtocolErrorCode.InternalError, "Upstream failed");
+    });
+    await using connection = await connectMcp(server);
+    const observed: { context: ToolContext; isError: boolean }[] = [];
+
+    const catalog = await createMcpCatalog(connection.client, {
+      onToolResponse: (context, isError) => observed.push({ context, isError }),
+    });
+
+    const note = requireTool(catalog, "note");
+    const context = { signal: new AbortController().signal };
+
+    const invalidResult = await note({ count: "bad" }, context);
+    const protocolResult = await note({ count: 1 }, context);
+    const transportFailure = new Error("Transport failure");
+    using callSpy = spyOn(connection.client, "callTool").mockRejectedValueOnce(transportFailure);
+    const unknownRejection = await rejectionOf(Promise.resolve(note({ count: 1 }, context)));
+
+    expect(invalidResult).toEqual(
+      ToolResult.failure('Invalid arguments for "note": /count must be number.'),
+    );
+    expect(protocolResult).toMatchObject({
+      ok: false,
+      error: { message: 'MCP tool "note" failed (code -32603): Upstream failed' },
+    });
+    expect(unknownRejection.reason).toBe(transportFailure);
+    expect(callSpy).toHaveBeenCalledTimes(1);
+    expect(observed).toEqual([]);
+  });
+
+  test("a throwing response observer rejects the tool invocation", async () => {
+    const server = toolServer([{ name: "note", inputSchema: { type: "object" } }]);
+    server.server.setRequestHandler("tools/call", () => ({ content: [] }));
+    await using connection = await connectMcp(server);
+    const observerError = new Error("Observer failed");
+
+    const catalog = await createMcpCatalog(connection.client, {
+      onToolResponse: () => {
+        throw observerError;
+      },
+    });
+
+    const rejected = await rejectionOf(
+      Promise.resolve(requireTool(catalog, "note")({}, { signal: new AbortController().signal })),
+    );
+
+    expect(rejected.reason).toBe(observerError);
+  });
+
+  test("forwards discovery timeoutMs beyond 60s to the MCP client without clipping", async () => {
+    await using connection = await connectMcp(createMcpServer());
+    const listTools = connection.client.listTools.bind(connection.client);
+    const observedOptions: unknown[] = [];
+
+    using listing = spyOn(connection.client, "listTools").mockImplementation((params, options) => {
+      observedOptions.push(options);
+
+      return listTools(params, options);
+    });
+
+    const catalog = await createMcpCatalog(connection.client, { timeoutMs: 90_000 });
+
+    expect(Object.keys(catalog.tools)).toEqual(["add", "dataset"]);
+    expect(listing).toHaveBeenCalledTimes(1);
+    expect(observedOptions).toEqual([
+      expect.objectContaining({
+        cacheMode: "refresh",
+        timeout: 90_000,
+        maxTotalTimeout: 90_000,
+      }),
+    ]);
   });
 
   test("imports every page with the original names and metadata", async () => {
@@ -209,6 +321,32 @@ describe("createMcpCatalog discovery", () => {
     expect(rejected.reason).toEqual(new Error("MCP tool discovery exceeded the 100 ms limit."));
     expect(listing).toHaveBeenCalledTimes(1);
     expect(await connection.client.ping()).toEqual({});
+  });
+
+  test("stops compiling remaining tools once the discovery deadline expires between tools", async () => {
+    const server = toolServer([
+      { name: "first", inputSchema: { type: "object" } },
+      {
+        name: "second",
+        inputSchema: { type: "object", $schema: "https://json-schema.org/draft/2019-09/schema" },
+      },
+    ]);
+
+    await using connection = await connectMcp(server);
+    const now = performance.now();
+    let calls = 0;
+
+    // 1st call computes expiresAt, 2nd call checks before "first", 3rd call expires before "second".
+    using clock = spyOn(performance, "now").mockImplementation(() => {
+      calls++;
+
+      return calls >= 3 ? now + 101 : now;
+    });
+
+    const rejected = await rejectionOf(createMcpCatalog(connection.client, { timeoutMs: 100 }));
+
+    expect(rejected.reason).toEqual(new Error("MCP tool discovery exceeded the 100 ms limit."));
+    expect(clock).toHaveBeenCalledTimes(3);
   });
 
   test("rejects a malformed wire listing instead of publishing an empty catalog", async () => {

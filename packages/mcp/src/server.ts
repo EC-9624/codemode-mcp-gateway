@@ -13,8 +13,8 @@
  */
 import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { type ExecutionReport } from "@codemode-mcp-gateway/codemode";
-import { type CodemodeServerOptions } from "./types.ts";
+import type { ExecutionReport } from "@codemode-mcp-gateway/codemode";
+import type { CodemodeServerOptions } from "./types.ts";
 
 /** Borrows an executor. Closing awaits this server's execution cleanup and output formatting. */
 export function createCodemodeServer(options: CodemodeServerOptions): McpServer {
@@ -59,7 +59,6 @@ when a script fails; do not blindly replay scripts that may have performed write
   }
 
   private async stop(): Promise<void> {
-    this.shutdown.abort();
     const errors: unknown[] = [];
     try {
       await super.close();
@@ -109,10 +108,11 @@ when a script fails; do not blindly replay scripts that may have performed write
       return response("Sandbox execution failed.", true);
     }
 
+    if (this.shutdown.signal.aborted) return response("Execution cancelled.", true);
+
     const result = report.result;
     try {
-      const value = result.ok ? result.value : result.error.message;
-      const text = typeof value === "string" ? value : (JSON.stringify(value) ?? "null");
+      const text = result.ok ? serializeOutput(result.value) : result.error.message;
 
       return response(await (this.formatOutput?.(text) ?? text), !result.ok);
     } catch (cause) {
@@ -134,6 +134,20 @@ when a script fails; do not blindly replay scripts that may have performed write
       // SDK handler exceptions become public. Diagnostic failures must not replace safe output.
     }
   }
+}
+
+function serializeOutput(value: unknown): string {
+  if (value === undefined) return "null";
+
+  if (typeof value === "string") return value;
+
+  const serialized = JSON.stringify(value);
+
+  if (serialized === undefined) {
+    throw new TypeError("Execution output is not JSON-serializable.");
+  }
+
+  return serialized;
 }
 
 function response(text: string, failed: boolean): CallToolResult {

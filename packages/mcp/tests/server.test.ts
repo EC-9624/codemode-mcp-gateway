@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+import { Client, InMemoryTransport, type CallToolResult } from "@modelcontextprotocol/client";
 import { SandboxExecutionError, type ExecutionReport } from "@codemode-mcp-gateway/codemode";
 import { createCodemodeServer } from "@codemode-mcp-gateway/mcp";
 import { connectMcp } from "./support/mcp.ts";
@@ -65,6 +66,7 @@ describe("agent-facing MCP server", () => {
     { name: "an empty string", value: "", text: "" },
     { name: "a boolean", value: false, text: "false" },
     { name: "null", value: null, text: "null" },
+    { name: "undefined", value: undefined, text: "null" },
     { name: "an object", value: { count: 3 }, text: '{"count":3}' },
     { name: "an array", value: [1, 2], text: "[1,2]" },
   ])("renders $name without the execution envelope", async ({ value, text }) => {
@@ -109,6 +111,120 @@ describe("agent-facing MCP server", () => {
     expect(response).toEqual({
       content: [
         { type: "text", text: "Execution completed, but its output could not be displayed." },
+      ],
+      isError: true,
+    });
+    expect(executions).toBe(1);
+    expect(diagnostics[0]?.cause).toBe(cause);
+  });
+
+  test.each([
+    { name: "a symbol", value: Symbol("non-json") },
+    { name: "a function", value: () => {} },
+  ])("reports $name return value as a presentation failure instead of null", async ({ value }) => {
+    const diagnostics: Error[] = [];
+
+    const server = createCodemodeServer({
+      execute: async () => ({ result: { ok: true, value }, calls: [] }),
+    });
+
+    server.server.onerror = (error) => diagnostics.push(error);
+    await using agent = await connectMcp(server);
+
+    const response = await agent.client.callTool({
+      name: "execute",
+      arguments: { code: "return value" },
+    });
+
+    expect(response).toEqual({
+      content: [
+        { type: "text", text: "Execution completed, but its output could not be displayed." },
+      ],
+      isError: true,
+    });
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.cause).toBeInstanceOf(TypeError);
+  });
+
+  const formattedCases: {
+    name: string;
+    report: ExecutionReport;
+    input: string;
+    expected: CallToolResult;
+  }[] = [
+    {
+      name: "a successful result",
+      report: { result: { ok: true, value: { count: 3 } }, calls: [] },
+      input: '{"count":3}',
+      expected: { content: [{ type: "text", text: 'formatted:{"count":3}' }] },
+    },
+    {
+      name: "an error report",
+      report: {
+        result: { ok: false, error: { kind: "script", message: "Script failed" } },
+        calls: [],
+      },
+      input: "Script failed",
+      expected: { content: [{ type: "text", text: "formatted:Script failed" }], isError: true },
+    },
+  ];
+
+  test.each(formattedCases)(
+    "formats $name through formatOutput",
+    async ({ report, input, expected }) => {
+      const received: string[] = [];
+
+      const server = createCodemodeServer({
+        execute: async () => report,
+        formatOutput: async (text) => {
+          received.push(text);
+
+          return `formatted:${text}`;
+        },
+      });
+
+      await using agent = await connectMcp(server);
+
+      const response = await agent.client.callTool({
+        name: "execute",
+        arguments: { code: "run" },
+      });
+
+      expect(received).toEqual([input]);
+      expect(response).toEqual(expected);
+    },
+  );
+
+  test("keeps output formatter failures on error reports private without replaying execution", async () => {
+    let executions = 0;
+    const cause = new Error("Private error formatting details");
+    const diagnostics: Error[] = [];
+
+    const server = createCodemodeServer({
+      execute: async () => {
+        executions++;
+
+        return {
+          result: { ok: false, error: { kind: "script", message: "Script failed" } },
+          calls: [],
+        };
+      },
+      formatOutput: async () => {
+        throw cause;
+      },
+    });
+
+    server.server.onerror = (error) => diagnostics.push(error);
+    await using agent = await connectMcp(server);
+
+    const response = await agent.client.callTool({
+      name: "execute",
+      arguments: { code: "fail" },
+    });
+
+    expect(response).toEqual({
+      content: [
+        { type: "text", text: "Execution failed, and its error output could not be displayed." },
       ],
       isError: true,
     });
@@ -480,5 +596,156 @@ describe("agent-facing MCP server", () => {
     await observedClose;
     await request;
     expect(events).toEqual(["aborted", "cleaned up", "released presentation resources", "closed"]);
+  });
+
+  test("close awaits in-flight formatOutput before calling onClose", async () => {
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const events: string[] = [];
+
+    const server = createCodemodeServer({
+      execute: async () => ({ result: { ok: true, value: "payload" }, calls: [] }),
+      formatOutput: async (text) => {
+        events.push("format-started");
+        started.resolve();
+        await release.promise;
+        events.push("format-finished");
+
+        return text;
+      },
+      onClose: async () => {
+        events.push("onClose");
+      },
+    });
+
+    await using agent = await connectMcp(server);
+    using cleanup = new DisposableStack();
+    cleanup.defer(() => release.resolve());
+
+    const request = rejectionOf(
+      agent.client.callTool({ name: "execute", arguments: { code: "return 'payload'" } }),
+    );
+
+    await started.promise;
+    const closing = server.close();
+    const observedClose = closing.then(() => events.push("closed"));
+
+    expect(
+      await Promise.race([closing.then(() => "closed"), Bun.sleep(0).then(() => "pending")]),
+    ).toBe("pending");
+    release.resolve();
+    await observedClose;
+    await request;
+
+    expect(events).toEqual(["format-started", "format-finished", "onClose", "closed"]);
+  });
+
+  test("close skips formatOutput when shutdown aborts an in-flight execution", async () => {
+    const started = Promise.withResolvers<void>();
+    const aborted = Promise.withResolvers<void>();
+    let formatCalls = 0;
+
+    const server = createCodemodeServer({
+      execute: async (_code, { signal }) => {
+        using listeners = new DisposableStack();
+        const stop = () => aborted.resolve();
+        signal.addEventListener("abort", stop, { once: true });
+        listeners.defer(() => signal.removeEventListener("abort", stop));
+        started.resolve();
+        await aborted.promise;
+
+        return { result: { ok: true, value: "late" }, calls: [] };
+      },
+      formatOutput: async (text) => {
+        formatCalls++;
+
+        return text;
+      },
+    });
+
+    await using agent = await connectMcp(server);
+    using cleanup = new DisposableStack();
+    cleanup.defer(() => aborted.resolve());
+
+    const request = rejectionOf(
+      agent.client.callTool({ name: "execute", arguments: { code: "wait" } }),
+    );
+
+    await started.promise;
+    await server.close();
+    await request;
+
+    expect(formatCalls).toBe(0);
+  });
+
+  test("close propagates an onClose error directly", async () => {
+    const closeError = new Error("Presentation cleanup failed");
+
+    const server = createCodemodeServer({
+      execute: async () => ({ result: { ok: true, value: null }, calls: [] }),
+      onClose: async () => {
+        throw closeError;
+      },
+    });
+
+    const rejected = await rejectionOf(server.close());
+
+    expect(rejected.reason).toBe(closeError);
+  });
+
+  test("close runs onClose and propagates a transport close error directly", async () => {
+    const transportError = new Error("Transport close failed");
+    let onCloseCalls = 0;
+
+    const server = createCodemodeServer({
+      execute: async () => ({ result: { ok: true, value: null }, calls: [] }),
+      onClose: async () => {
+        onCloseCalls++;
+      },
+    });
+
+    await using cleanup = new AsyncDisposableStack();
+    const client = new Client({ name: "close-error-test", version: "0.0.0" });
+    cleanup.defer(() => client.close());
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await client.connect(clientTransport, { timeout: 1_000 });
+    using closeSpy = spyOn(serverTransport, "close").mockRejectedValueOnce(transportError);
+
+    const rejected = await rejectionOf(server.close());
+
+    expect(rejected.reason).toBe(transportError);
+    expect(onCloseCalls).toBe(1);
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  test("close combines transport close and onClose errors into an AggregateError", async () => {
+    const transportError = new Error("Transport close failed");
+    const onCloseError = new Error("Presentation cleanup failed");
+
+    const server = createCodemodeServer({
+      execute: async () => ({ result: { ok: true, value: null }, calls: [] }),
+      onClose: async () => {
+        throw onCloseError;
+      },
+    });
+
+    await using cleanup = new AsyncDisposableStack();
+    const client = new Client({ name: "aggregate-close-error-test", version: "0.0.0" });
+    cleanup.defer(() => client.close());
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await client.connect(clientTransport, { timeout: 1_000 });
+    using closeSpy = spyOn(serverTransport, "close").mockRejectedValueOnce(transportError);
+
+    const rejected = await rejectionOf(server.close());
+
+    expect(rejected.reason).toBeInstanceOf(AggregateError);
+
+    if (!(rejected.reason instanceof AggregateError)) throw new Error("Expected AggregateError");
+
+    expect(rejected.reason.message).toBe("MCP server cleanup failed.");
+    expect(rejected.reason.errors).toEqual([transportError, onCloseError]);
+    expect(closeSpy).toHaveBeenCalledTimes(1);
   });
 });

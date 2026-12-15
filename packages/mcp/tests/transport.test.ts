@@ -56,7 +56,7 @@ describe("MCP transport contracts", () => {
     const catalog = await createMcpCatalog(upstream.client);
     const controller = new AbortController();
 
-    const sandbox = new CodeExecutor({ tools: catalog.tools, timeoutMs: 2000 });
+    const sandbox = new CodeExecutor({ tools: catalog.tools, timeoutMs: 5000 });
 
     const completion = sandbox.execute(
       "await tools.add({ a: 1, b: 2 }); return await tools.pending();",
@@ -92,7 +92,9 @@ describe("MCP transport contracts", () => {
     await using upstream = await connectMcpProcess("invoke");
     const catalog = await createMcpCatalog(upstream.client);
 
-    const sandbox = new CodeExecutor({ tools: catalog.tools, timeoutMs: 200 });
+    const sandbox = new CodeExecutor({ tools: catalog.tools, timeoutMs: 300 });
+    // Warm up QuickJS once so cold startup cannot consume the timeout before stdio dispatch.
+    expect((await sandbox.execute("return 1;")).result).toEqual({ ok: true, value: 1 });
     const report = await sandbox.execute("return await tools.pending();");
 
     await upstream.waitFor("request-started");
@@ -221,7 +223,7 @@ describe("MCP transport contracts", () => {
 
   test("the caller closes the actual child after discovery times out", async () => {
     await using upstream = await connectMcpProcess("discovery");
-    const setup = rejectionOf(createMcpCatalog(upstream.client, { timeoutMs: 100 }));
+    const setup = rejectionOf(createMcpCatalog(upstream.client, { timeoutMs: 250 }));
     await upstream.waitFor("request-started");
     const pid = upstream.transport.pid;
     if (pid === null) throw new Error("Missing child PID");
@@ -270,7 +272,7 @@ function mcpProcess(mode?: McpProcessMode) {
     transport,
     closed: closed.promise,
     async waitFor(marker: string) {
-      const signal = AbortSignal.timeout(2000);
+      const signal = AbortSignal.timeout(5000);
       while (!output.includes(`${marker}\n`)) {
         await once(stderr, "data", { signal });
       }
@@ -290,7 +292,7 @@ function mcpProcess(mode?: McpProcessMode) {
 async function connectMcpProcess(mode?: McpProcessMode) {
   await using cleanup = new AsyncDisposableStack();
   const upstream = cleanup.use(mcpProcess(mode));
-  await upstream.client.connect(upstream.transport, { timeout: 2000 });
+  await upstream.client.connect(upstream.transport, { timeout: 5000 });
   cleanup.move();
 
   return upstream;

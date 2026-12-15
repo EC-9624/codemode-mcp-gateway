@@ -1,43 +1,89 @@
 import { createBm25 } from "./bm25.ts";
-import { type ToolDescription } from "./types.ts";
+import type { ToolDescription } from "./types.ts";
+
+type ToolSnapshot<T extends ToolDescription> = {
+  readonly tool: T;
+  readonly text: string;
+};
+
+type IndexedTool<T extends ToolDescription> = {
+  readonly tool: T;
+  readonly name: string;
+  readonly text: string;
+};
 
 /** Search only public metadata, never tool implementations or knowledge of particular servers. */
 export function createToolSearch<T extends ToolDescription>(
   descriptions: Iterable<T>,
 ): (query: string) => T[] {
-  const score = createBm25(
-    [...descriptions].map((tool) => {
-      const text = [tool.name, tool.description, ...schemaText(tool.inputSchema)].join("\n");
+  // Snapshot descriptive text eagerly so caller mutations to inputSchema cannot drift search.
+  let snapshots: ToolSnapshot<T>[] | undefined = Array.from(descriptions, (tool) => ({
+    tool,
+    text: [tool.name, tool.description, ...schemaText(tool.inputSchema)].join("\n"),
+  }));
 
-      return {
-        value: { tool, name: tool.name.toLowerCase(), text: text.toLowerCase() },
-        tokens: tokenize(text),
-      };
-    }),
-  );
+  let run: ((trimmed: string, normalized: string) => T[]) | undefined;
 
   return (query) => {
-    const normalized = query.toLowerCase().trim();
+    const trimmed = query.trim();
 
-    if (normalized === "") return [];
+    if (trimmed === "") return [];
 
-    const terms = tokenize(normalized);
+    if (run === undefined) {
+      const items = snapshots ?? [];
+      snapshots = undefined;
+      run = buildToolSearch(items);
+    }
 
-    return score(terms)
-      .map((match) => ({
-        tool: match.value.tool,
-        exact: match.value.name === normalized,
-        score: match.score,
-        // Partial identifiers and punctuation remain discoverable, but never outrank token matches.
-        partial: match.value.text.includes(normalized),
-      }))
-      .filter((match) => match.exact || match.score > 0 || match.partial)
-      .sort((a, b) => Number(b.exact) - Number(a.exact) || b.score - a.score)
-      .map((match) => match.tool);
+    return run(trimmed, trimmed.toLowerCase());
   };
 }
 
-const segmenter = new Intl.Segmenter(undefined, { granularity: "word" });
+function buildToolSearch<T extends ToolDescription>(
+  snapshots: readonly ToolSnapshot<T>[],
+): (trimmed: string, normalized: string) => T[] {
+  if (snapshots.length === 0) return () => [];
+
+  const entries: IndexedTool<T>[] = [];
+  const corpus: string[][] = [];
+
+  for (const snapshot of snapshots) {
+    entries.push({
+      tool: snapshot.tool,
+      name: snapshot.tool.name.toLowerCase(),
+      text: snapshot.text.toLowerCase(),
+    });
+    corpus.push(tokenize(snapshot.text));
+  }
+
+  const score = createBm25(corpus);
+
+  return (trimmed, normalized) => {
+    // Preserve original casing for camelCase/PascalCase splitting during tokenization.
+    const scores = score(tokenize(trimmed));
+    const matches: { tool: T; exact: boolean; score: number }[] = [];
+
+    for (let index = 0; index < entries.length; index++) {
+      const entry = entries[index];
+
+      if (entry === undefined) continue;
+
+      const exact = entry.name === normalized;
+      const value = scores[index] ?? 0;
+
+      // Partial identifiers and punctuation remain discoverable, but never outrank token matches.
+      if (exact || value > 0 || entry.text.includes(normalized)) {
+        matches.push({ tool: entry.tool, exact, score: value });
+      }
+    }
+
+    matches.sort((a, b) => Number(b.exact) - Number(a.exact) || b.score - a.score);
+
+    return matches.map((match) => match.tool);
+  };
+}
+
+const segmenter = new Intl.Segmenter("und", { granularity: "word" });
 
 function tokenize(text: string): string[] {
   const normalized = text
@@ -95,6 +141,28 @@ function pluralAlias(token: string): string | undefined {
   return token.slice(0, -1);
 }
 
+const SCHEMA_MAP_KEYS = new Set([
+  "properties",
+  "patternProperties",
+  "$defs",
+  "definitions",
+  "dependentSchemas",
+]);
+
+const SCHEMA_CHILD_KEYS = new Set([
+  "items",
+  "prefixItems",
+  "additionalProperties",
+  "contains",
+  "anyOf",
+  "oneOf",
+  "allOf",
+  "not",
+  "if",
+  "then",
+  "else",
+]);
+
 /** Index descriptive schema fields, not JSON syntax, defaults, URLs, or arbitrary extension values. */
 function schemaText(schema: unknown): string[] {
   const parts: string[] = [];
@@ -120,19 +188,21 @@ function schemaText(schema: unknown): string[] {
       if (
         (key === "title" || key === "description" || key === "const") &&
         typeof value === "string"
-      )
+      ) {
         parts.push(value);
+        continue;
+      }
 
       if (key === "enum" && Array.isArray(value)) {
         for (const item of value) {
           if (typeof item === "string") parts.push(item);
         }
+
+        continue;
       }
 
       if (
-        ["properties", "patternProperties", "$defs", "definitions", "dependentSchemas"].includes(
-          key,
-        ) &&
+        SCHEMA_MAP_KEYS.has(key) &&
         typeof value === "object" &&
         value !== null &&
         !Array.isArray(value)
@@ -142,24 +212,11 @@ function schemaText(schema: unknown): string[] {
 
           pending.push(field);
         }
+
+        continue;
       }
 
-      if (
-        [
-          "items",
-          "prefixItems",
-          "additionalProperties",
-          "contains",
-          "anyOf",
-          "oneOf",
-          "allOf",
-          "not",
-          "if",
-          "then",
-          "else",
-        ].includes(key)
-      )
-        pending.push(value);
+      if (SCHEMA_CHILD_KEYS.has(key)) pending.push(value);
     }
   }
 

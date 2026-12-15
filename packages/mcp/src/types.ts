@@ -1,8 +1,4 @@
-import {
-  type ExecutionReport,
-  type ToolContext,
-  type ToolSchema,
-} from "@codemode-mcp-gateway/codemode";
+import type { ExecutionReport, ToolContext, ToolSchema } from "@codemode-mcp-gateway/codemode";
 
 export type ToolDescription = {
   readonly name: string;

@@ -216,6 +216,35 @@ describe("createMcpCatalog input schemas", () => {
     expect(text).toEqual({ ok: true, value: { content: [], structuredContent: { value: "one" } } });
   });
 
+  test("prevents a later tool from resolving an earlier tool's schema identifier", async () => {
+    const server = toolServer([
+      {
+        name: "owner",
+        inputSchema: {
+          type: "object",
+          $id: "https://example.invalid/shared-only-for-owner",
+          properties: { value: { type: "number" } },
+        },
+      },
+      {
+        name: "consumer",
+        inputSchema: {
+          type: "object",
+          $ref: "https://example.invalid/shared-only-for-owner",
+        },
+      },
+    ]);
+
+    await using connection = await connectMcp(server);
+
+    const rejected = await rejectionOf(createMcpCatalog(connection.client));
+
+    expect(rejected.reason).toMatchObject({
+      message:
+        'Invalid input schema for tool "consumer": Input schema is invalid or has unresolved references.',
+    });
+  });
+
   test.each([
     {
       name: "a known invalid email format",

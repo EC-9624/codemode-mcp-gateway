@@ -71,6 +71,59 @@ describe("ToolCatalog BM25", () => {
     expect(catalog.describe("SERVICE.lookup")).toBeUndefined();
   });
 
+  test("splits camelCase query terms so multi-word and identifier queries rank matching tools first", () => {
+    const catalog = ToolCatalog.create({
+      "records.search": {
+        description: "Search generic records",
+        execute: () => ToolResult.success(),
+      },
+      "customers.lookup": {
+        description: "Search records",
+        inputSchema: { type: "object", properties: { customerId: { type: "string" } } },
+        execute: () => ToolResult.success(),
+      },
+      "files.list": { description: "List files", execute: () => ToolResult.success() },
+      "notes.archive": {
+        description: "Inspect listinvoices archive",
+        execute: () => ToolResult.success(),
+      },
+      "crm.listInvoices": { description: "Read billing data", execute: () => ToolResult.success() },
+      "billing.delete": {
+        description: "Delete billing entry",
+        execute: () => ToolResult.success(),
+      },
+    });
+
+    expect(catalog.search("search customerId").map((tool) => tool.name)).toEqual([
+      "customers.lookup",
+      "records.search",
+    ]);
+    expect(catalog.search("listInvoices").map((tool) => tool.name)).toEqual([
+      "crm.listInvoices",
+      "files.list",
+      "notes.archive",
+    ]);
+  });
+
+  test("ranks BM25 token matches above partial-only substring matches regardless of insertion order", () => {
+    const catalog = ToolCatalog.create({
+      partialFirst: {
+        description: "Inspect premailsuffix records",
+        execute: () => ToolResult.success(),
+      },
+      tokenSecond: {
+        description: "Send mail notifications",
+        execute: () => ToolResult.success(),
+      },
+      unrelated: { description: "Archive records", execute: () => ToolResult.success() },
+    });
+
+    expect(catalog.search("mail").map((tool) => tool.name)).toEqual([
+      "tokenSecond",
+      "partialFirst",
+    ]);
+  });
+
   test.each([
     { query: "list-invoices", name: "crm.listInvoices", description: "Read billing data" },
     { query: "http-response", name: "readHTTPResponse", description: "Inspect network data" },
@@ -259,10 +312,34 @@ describe("ToolCatalog BM25", () => {
     expect(catalog.describe("any")?.inputSchema).toBe(true);
     expect(catalog.describe("none")?.inputSchema).toBe(false);
   });
+
+  test("uses a null prototype for catalog.tools while preserving spread and entries", () => {
+    const read = () => ToolResult.success("ok");
+
+    const catalog = ToolCatalog.create({
+      read: { description: "Read value", execute: read },
+    });
+
+    expect(Object.getPrototypeOf(catalog.tools)).toBeNull();
+    expect(catalog.tools["toString"]).toBeUndefined();
+    expect(catalog.tools["constructor"]).toBeUndefined();
+    expect("toString" in catalog.tools).toBe(false);
+    expect(Object.entries(catalog.tools)).toEqual([["read", read]]);
+    expect({ ...catalog.tools }).toEqual({ read });
+  });
 });
 
 describe("discovery helpers", () => {
-  test.each([null, { query: 42 }, { query: " " }])("rejects invalid query %j", (args) => {
+  const inheritedQuery: Record<string, unknown> = {};
+  Object.setPrototypeOf(inheritedQuery, { query: "records" });
+
+  test.each([
+    { name: "null", args: null },
+    { name: "an array", args: [] },
+    { name: "an inherited query", args: inheritedQuery },
+    { name: "a numeric query", args: { query: 42 } },
+    { name: "a blank query", args: { query: " " } },
+  ])("rejects invalid query ($name)", ({ args }) => {
     expect(createDiscoveryTools(ToolCatalog.create({})).searchTools(args)).toEqual(
       ToolResult.failure("searchTools expects a non-empty query string in { query }."),
     );
@@ -297,7 +374,15 @@ describe("discovery helpers", () => {
     );
   });
 
-  test.each([null, { name: 42 }])("rejects invalid description arguments %j", (args) => {
+  const inheritedName: Record<string, unknown> = {};
+  Object.setPrototypeOf(inheritedName, { name: "read" });
+
+  test.each([
+    { name: "null", args: null },
+    { name: "an array", args: [] },
+    { name: "an inherited name", args: inheritedName },
+    { name: "a numeric name", args: { name: 42 } },
+  ])("rejects invalid description arguments ($name)", ({ args }) => {
     expect(createDiscoveryTools(ToolCatalog.create({})).describeTool(args)).toEqual(
       ToolResult.failure("describeTool expects a tool name string in { name }."),
     );
@@ -396,6 +481,36 @@ describe("discovery helpers", () => {
       },
     });
     expect(invoked).toBe(0);
+  });
+
+  test("truncates previews cleanly before a UTF-16 surrogate pair at index 199 without U+FFFD", () => {
+    const splitBoundary = "a".repeat(198) + "🔥" + "tail";
+    const wholePair = "a".repeat(197) + "🔥" + "tail";
+
+    const catalog = ToolCatalog.create({
+      "emoji.split": { description: splitBoundary, execute: () => ToolResult.success() },
+      "emoji.whole": { description: wholePair, execute: () => ToolResult.success() },
+    });
+
+    const result = createDiscoveryTools(catalog).searchTools({ query: "emoji" });
+
+    expect(result).toEqual(
+      ToolResult.success({
+        tools: [
+          { name: "emoji.split", description: "a".repeat(198) + "…" },
+          { name: "emoji.whole", description: "a".repeat(197) + "🔥…" },
+        ],
+        total: 2,
+        nextOffset: null,
+      }),
+    );
+
+    if (!result.ok) throw new Error("Expected searchTools success");
+
+    for (const tool of result.value.tools) {
+      expect(tool.description).not.toContain("\uFFFD");
+      expect(tool.description.isWellFormed()).toBe(true);
+    }
   });
 
   test("discovery describes input while the handler receives asynchronously transformed output", async () => {

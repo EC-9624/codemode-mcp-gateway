@@ -5,8 +5,4 @@ export { createDiscoveryTools, type ToolSearchPage } from "./discovery.ts";
 
 export { createCodemodeServer } from "./server.ts";
 
-export {
-  type McpCatalogOptions,
-  type CodemodeServerOptions,
-  type ToolDescription,
-} from "./types.ts";
+export type { McpCatalogOptions, CodemodeServerOptions, ToolDescription } from "./types.ts";

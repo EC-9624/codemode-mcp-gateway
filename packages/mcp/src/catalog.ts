@@ -6,13 +6,12 @@ import {
 } from "@modelcontextprotocol/client";
 import {
   ToolResult,
-  validateTool,
   SandboxLimits,
   type ToolDefinition,
   type SandboxTool,
 } from "@codemode-mcp-gateway/codemode";
-import { compileToolSchema } from "./schema.ts";
-import { type McpCatalogOptions, type ToolDescription } from "./types.ts";
+import { compileToolSchema, type SchemaCompilers } from "./schema.ts";
+import type { McpCatalogOptions, ToolDescription } from "./types.ts";
 import { createToolSearch } from "./search.ts";
 
 export type ToolCatalog = {
@@ -26,24 +25,27 @@ export type ToolCatalog = {
 export const ToolCatalog = {
   /**
    * Snapshot bindings and searchable metadata for any tool set, without server-specific rules.
-   * Schema objects remain caller-owned, read-only references; search text is indexed once.
+   * Schema objects remain caller-owned, read-only references; search text is snapshotted once
+   * and indexed lazily on the first search.
    */
   create(definitions: Readonly<Record<string, ToolDefinition>>): ToolCatalog {
-    const entries = Object.entries(definitions);
+    const tools: Record<string, SandboxTool> = {};
+    // Null prototype keeps Object.prototype keys like toString/constructor absent unless declared.
+    Object.setPrototypeOf(tools, null);
+    const descriptions = new Map<string, ToolDescription>();
 
-    const tools = Object.freeze(
-      Object.fromEntries(entries.map(([name, tool]) => [name, tool.execute])),
-    );
+    for (const [name, tool] of Object.entries(definitions)) {
+      tools[name] = tool.execute;
 
-    const descriptions = new Map(
-      entries.map(([name, tool]) => {
-        const metadata = { name, description: tool.description };
+      const metadata: ToolDescription =
+        tool.inputSchema === undefined
+          ? { name, description: tool.description }
+          : { name, description: tool.description, inputSchema: tool.inputSchema };
 
-        if (tool.inputSchema === undefined) return [name, Object.freeze(metadata)] as const;
+      descriptions.set(name, Object.freeze(metadata));
+    }
 
-        return [name, Object.freeze({ ...metadata, inputSchema: tool.inputSchema })] as const;
-      }),
-    );
+    Object.freeze(tools);
 
     return {
       tools,
@@ -92,9 +94,6 @@ export async function createMcpCatalog(
   const abort = () => controller.abort(signal?.reason);
   cleanup.defer(() => signal?.removeEventListener("abort", abort));
   signal?.addEventListener("abort", abort, { once: true });
-
-  if (signal?.aborted) abort();
-
   const expiresAt = performance.now() + timeoutMs;
 
   const expire = () => {
@@ -105,10 +104,13 @@ export async function createMcpCatalog(
 
   cleanup.defer(() => clearTimeout(timer));
 
-  // The SDK aggregates pages and populates its output-schema cache. Refresh bypasses stale listings.
+  // The SDK aggregates pages and populates its output-schema cache. Refresh bypasses stale listings,
+  // and forwarding timeout/maxTotalTimeout avoids clipping deadlines beyond the SDK's 60s default.
   const listing = await client.listTools(undefined, {
     signal: controller.signal,
     cacheMode: "refresh",
+    timeout: timeoutMs,
+    maxTotalTimeout: timeoutMs,
   });
 
   controller.signal.throwIfAborted();
@@ -122,26 +124,32 @@ export async function createMcpCatalog(
     names.add(tool.name);
   }
 
-  const catalog = ToolCatalog.create(
-    Object.fromEntries(
-      listing.tools.map((tool) => [tool.name, createMcpTool(client, tool, options.onToolResponse)]),
-    ),
-  );
+  const compilers: SchemaCompilers = {};
+  const definitions: Record<string, ToolDefinition> = {};
+  Object.setPrototypeOf(definitions, null);
 
-  // Synchronous compilation can outlast the timer before the event loop gets another turn.
+  for (const tool of listing.tools) {
+    // Synchronous compilation can outlast the timer before the event loop gets another turn.
+    if (performance.now() >= expiresAt) expire();
+
+    controller.signal.throwIfAborted();
+    definitions[tool.name] = createMcpTool(client, tool, options.onToolResponse, compilers);
+  }
+
   if (performance.now() >= expiresAt) expire();
 
   controller.signal.throwIfAborted();
 
-  return catalog;
+  return ToolCatalog.create(definitions);
 }
 
 function createMcpTool(
   client: Client,
   tool: Tool,
   onResponse: McpCatalogOptions["onToolResponse"],
+  compilers: SchemaCompilers,
 ): ToolDefinition {
-  const compiled = compileToolSchema(tool.inputSchema);
+  const compiled = compileToolSchema(tool.inputSchema, compilers);
 
   if (!compiled.ok) {
     throw new Error(
@@ -150,17 +158,26 @@ function createMcpTool(
     );
   }
 
-  const invoke = validateTool(
-    compiled.validator,
-    async (args, context) => {
-      // Normalization precedes validation; the JSON validator preserves arguments unchanged.
-      if (!isArguments(args)) throw new Error("MCP argument normalization failed.");
+  return {
+    description: tool.description ?? `MCP tool: ${tool.name}`,
+    inputSchema: compiled.schema,
+    async execute(args, context) {
+      if (args !== undefined && !isArguments(args)) {
+        return ToolResult.failure("MCP tool arguments must be an object.");
+      }
+
+      context.signal.throwIfAborted();
+      const normalized = args ?? {};
+      const error = compiled.validate(normalized);
+
+      if (error !== undefined) {
+        return ToolResult.failure(`Invalid arguments for ${JSON.stringify(tool.name)}: ${error}`);
+      }
 
       let response: CallToolResult;
-
       try {
         response = await client.callTool(
-          { name: tool.name, arguments: args },
+          { name: tool.name, arguments: normalized },
           { signal: context.signal },
         );
       } catch (cause) {
@@ -184,19 +201,6 @@ function createMcpTool(
           : { structuredContent: response.structuredContent }),
         ...(response.isError === undefined ? {} : { isError: response.isError }),
       });
-    },
-    tool.name,
-  );
-
-  return {
-    description: tool.description ?? `MCP tool: ${tool.name}`,
-    inputSchema: compiled.schema,
-    execute(args, context) {
-      if (args !== undefined && !isArguments(args)) {
-        return ToolResult.failure("MCP tool arguments must be an object.");
-      }
-
-      return invoke(args ?? {}, context);
     },
   };
 }

@@ -1,21 +1,20 @@
-import { type StandardSchemaV1 } from "@standard-schema/spec";
 import { Ajv, type Options, type ValidateFunction } from "ajv";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { fullFormats } from "ajv-formats/dist/formats.js";
-import { type ToolSchema } from "@codemode-mcp-gateway/codemode";
+import type { ToolSchema } from "@codemode-mcp-gateway/codemode";
 
-/** A synchronous Standard Schema: compilation rejects asynchronous JSON Schemas. */
-export type ToolSchemaValidator = {
-  readonly "~standard": {
-    readonly version: 1;
-    readonly vendor: string;
-    validate(value: unknown): StandardSchemaV1.Result<unknown>;
-  };
-};
+/** A synchronous argument validator returning a public issue message or undefined when valid. */
+export type ToolSchemaValidator = (value: unknown) => string | undefined;
 
 export type CompiledToolSchema =
-  | { ok: true; schema: ToolSchema; validator: ToolSchemaValidator }
+  | { ok: true; schema: ToolSchema; validate: ToolSchemaValidator }
   | { ok: false; message: string; cause?: unknown };
+
+/** Catalog-scoped lazy compilers reused across tools; schemas are cleared after each compile. */
+export type SchemaCompilers = {
+  draft7?: Ajv;
+  draft2020?: Ajv2020;
+};
 
 // Validation must not silently rewrite upstream arguments through coercion,
 // default insertion, or property removal; tool callbacks receive the submitted data.
@@ -34,15 +33,30 @@ const OPTIONS = {
 // Draft-07 ignores $ref siblings; 2020-12 evaluates them.
 const DRAFT7_OPTIONS = { ...OPTIONS, ignoreKeywordsWithRef: true } as const satisfies Options;
 
+const COMPILER_OPTIONS = {
+  ...OPTIONS,
+  validateSchema: false,
+  meta: false,
+  formats: fullFormats,
+} as const satisfies Options;
+
+const DRAFT7_COMPILER_OPTIONS = {
+  ...DRAFT7_OPTIONS,
+  validateSchema: false,
+  meta: false,
+  formats: fullFormats,
+} as const satisfies Options;
+
 // Reuse meta-schema validators without sharing tool registrations: these engines
 // check schemas as data, while each tool compiles its $id/$ref bindings in isolation.
-const META = {
-  draft7: new Ajv({ ...DRAFT7_OPTIONS, validateSchema: true }),
-  draft2020: new Ajv2020({ ...OPTIONS, validateSchema: true }),
-};
+let draft7Meta: Ajv | undefined;
+let draft2020Meta: Ajv2020 | undefined;
 
-/** Each compiled schema owns its engine, so tool-local $id/$ref names cannot collide. */
-export function compileToolSchema(schema: ToolSchema): CompiledToolSchema {
+/** Compile a tool schema in isolation so tool-local $id/$ref names cannot collide. */
+export function compileToolSchema(
+  schema: ToolSchema,
+  compilers?: SchemaCompilers,
+): CompiledToolSchema {
   let snapshot: ToolSchema;
   try {
     snapshot = structuredClone(schema);
@@ -66,12 +80,6 @@ export function compileToolSchema(schema: ToolSchema): CompiledToolSchema {
     return { ok: false, message: "Input schema must use JSON Schema 2020-12 or draft-07." };
   }
 
-  const engine = draft7
-    ? new Ajv({ ...DRAFT7_OPTIONS, validateSchema: false })
-    : new Ajv2020({ ...OPTIONS, validateSchema: false });
-
-  for (const [name, format] of Object.entries(fullFormats)) engine.addFormat(name, format);
-
   // Ajv registers canonical meta-schema URIs; aliases describe the same dialect.
   const input =
     typeof snapshot === "boolean" || declared === undefined
@@ -83,16 +91,22 @@ export function compileToolSchema(schema: ToolSchema): CompiledToolSchema {
             : "https://json-schema.org/draft/2020-12/schema",
         };
 
-  const meta = draft7 ? META.draft7 : META.draft2020;
+  const meta = metaValidator(draft7);
   let check: ValidateFunction<unknown>;
   try {
-    // Per-tool engines disable automatic meta-validation to use the shared validators
+    // Compiler engines disable meta-validation and meta-schemas to use the shared validators
     // above; malformed schemas must still fail discovery before any tool can run.
     if (meta.validateSchema(input) !== true) {
       throw new Error(`schema is invalid: ${meta.errorsText()}`);
     }
 
-    check = engine.compile<unknown>(input);
+    const engine = compiler(draft7, compilers);
+    try {
+      check = engine.compile<unknown>(input);
+    } finally {
+      // Clear registered $id/$ref entries so later tools on a shared compiler stay isolated.
+      engine.removeSchema();
+    }
   } catch (cause) {
     return { ok: false, message: "Input schema is invalid or has unresolved references.", cause };
   }
@@ -102,20 +116,32 @@ export function compileToolSchema(schema: ToolSchema): CompiledToolSchema {
     return { ok: false, message: "Asynchronous input schemas are not supported." };
   }
 
-  const validator = {
-    "~standard": {
-      version: 1,
-      vendor: "cmg",
-      validate(value: unknown): StandardSchemaV1.Result<unknown> {
-        if (check(value)) return { value };
+  const validate: ToolSchemaValidator = (value) => {
+    if (check(value)) return undefined;
 
-        const error = check.errors?.[0];
-        const message = error?.message ?? "does not match the input schema";
+    const error = check.errors?.[0];
+    const message = error?.message ?? "does not match the input schema";
 
-        return { issues: [{ message: `${error?.instancePath || "/"} ${message}.` }] };
-      },
-    },
-  } satisfies StandardSchemaV1;
+    return `${error?.instancePath || "/"} ${message}.`;
+  };
 
-  return { ok: true, schema: snapshot, validator };
+  return { ok: true, schema: snapshot, validate };
+}
+
+function metaValidator(draft7: boolean): Ajv | Ajv2020 {
+  if (draft7) return (draft7Meta ??= new Ajv({ ...DRAFT7_OPTIONS, validateSchema: true }));
+
+  return (draft2020Meta ??= new Ajv2020({ ...OPTIONS, validateSchema: true }));
+}
+
+function compiler(draft7: boolean, compilers?: SchemaCompilers): Ajv | Ajv2020 {
+  if (draft7) {
+    if (compilers === undefined) return new Ajv(DRAFT7_COMPILER_OPTIONS);
+
+    return (compilers.draft7 ??= new Ajv(DRAFT7_COMPILER_OPTIONS));
+  }
+
+  if (compilers === undefined) return new Ajv2020(COMPILER_OPTIONS);
+
+  return (compilers.draft2020 ??= new Ajv2020(COMPILER_OPTIONS));
 }
