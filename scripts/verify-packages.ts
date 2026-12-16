@@ -83,7 +83,7 @@ await Bun.write(
     type: "module",
     scripts: { typecheck: "tsc --noEmit" },
     dependencies: { "@codemode-mcp-gateway/codemode": `file:${join(directory, "codemode.tgz")}` },
-    devDependencies: { typescript: "7.0.2", "@types/bun": "1.4.2" },
+    devDependencies: { typescript: "7.0.2", "@types/bun": "1.4.3" },
   }),
 );
 await Bun.write(join(standalone, "tsconfig.json"), JSON.stringify(compiler));
@@ -107,11 +107,11 @@ await Bun.write(
       "@codemode-mcp-gateway/codemode": `file:${join(directory, "codemode.tgz")}`,
       "@codemode-mcp-gateway/mcp": `file:${join(directory, "mcp.tgz")}`,
       "codemode-mcp-gateway": `file:${join(directory, "gateway.tgz")}`,
-      "@modelcontextprotocol/client": "2.3.1",
-      "@modelcontextprotocol/server": "2.3.1",
-      zod: "4.3.6",
+      "@modelcontextprotocol/client": "2.5.0",
+      "@modelcontextprotocol/server": "2.5.0",
+      zod: "4.6.7",
     },
-    devDependencies: { typescript: "7.0.2", "@types/bun": "1.4.2" },
+    devDependencies: { typescript: "7.0.2", "@types/bun": "1.4.3" },
     // Local tarballs stand in for registry versions that have deliberately not been published.
     overrides: {
       "@codemode-mcp-gateway/codemode": `file:${join(directory, "codemode.tgz")}`,

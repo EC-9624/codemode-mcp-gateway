@@ -32,7 +32,7 @@
   "dependencies": {
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
     "@standard-schema/spec": "1.1.0",
-    "acorn": "8.19.0",
+    "acorn": "8.19.2",
     "quickjs-emscripten-core": "0.32.0"
   },
   "engines": {

@@ -36,10 +36,10 @@
   "dependencies": {
     "@codemode-mcp-gateway/codemode": "workspace:*",
     "@codemode-mcp-gateway/mcp": "workspace:*",
-    "@modelcontextprotocol/client": "2.3.1",
-    "@modelcontextprotocol/server": "2.3.1",
+    "@modelcontextprotocol/client": "2.5.0",
+    "@modelcontextprotocol/server": "2.5.0",
     "proper-lockfile": "4.1.2",
-    "zod": "4.3.6"
+    "zod": "4.6.7"
   },
   "engines": {
     "bun": "1.4.3"

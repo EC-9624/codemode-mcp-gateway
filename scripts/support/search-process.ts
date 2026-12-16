@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 
 type SearchProcessResult =
   | { status: "completed" }
-  | { status: "failed"; exitCode: number; signal: string | null }
+  | { status: "failed"; exitCode: number; signal: string | number | null }
   | { status: "timed-out" };
 
 /** A parent watchdog can terminate synchronous indexing/search that blocks a child's own timers. */

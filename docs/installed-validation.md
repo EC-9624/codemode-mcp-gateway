@@ -50,9 +50,9 @@ cat > "$installed/consumer/package.json" <<EOF
   "type": "module",
   "dependencies": {
     "codemode-mcp-gateway": "file:$installed/gateway.tgz",
-    "@modelcontextprotocol/client": "2.3.1",
-    "@modelcontextprotocol/server": "2.3.1",
-    "zod": "4.3.6"
+    "@modelcontextprotocol/client": "2.5.0",
+    "@modelcontextprotocol/server": "2.5.0",
+    "zod": "4.6.7"
   },
   "overrides": {
     "@codemode-mcp-gateway/codemode": "file:$installed/codemode.tgz",

@@ -12,7 +12,7 @@
 
 ## Repository configuration
 
-`@oxlint/plugins` is pinned to `1.87.0`, matching the installed Oxlint version.
+`@oxlint/plugins` is pinned to `1.98.0`, matching the installed Oxlint version.
 Move both versions together when upgrading. The plugin is tooling only; it is
 not imported by application packages or included in their published artifacts.
 Oxlint and Oxfmt ignore `lint-rules/**` to preserve the upstream snapshot, and
