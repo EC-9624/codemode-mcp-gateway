@@ -15,6 +15,11 @@ export type McpCatalogOptions = {
    * Called synchronously after a response; throwing observers reject the tool invocation.
    */
   onToolResponse?: (context: ToolContext, isError: boolean) => void;
+  /**
+   * When provided, tools with invalid or unsupported input schemas are skipped instead of
+   * rejecting the entire catalog. Receives only the tool name and public validation error.
+   */
+  onInvalidTool?: (tool: { name: string; message: string; cause?: unknown }) => void;
 };
 
 export type CodemodeServerOptions = {

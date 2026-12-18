@@ -133,7 +133,29 @@ export async function createMcpCatalog(
     if (performance.now() >= expiresAt) expire();
 
     controller.signal.throwIfAborted();
-    definitions[tool.name] = createMcpTool(client, tool, options.onToolResponse, compilers);
+    const compiled = createMcpTool(client, tool, options.onToolResponse, compilers);
+
+    if (!compiled.ok) {
+      if (options.onInvalidTool === undefined) {
+        throw new Error(
+          `Invalid input schema for tool ${JSON.stringify(tool.name)}: ${compiled.message}`,
+          { cause: compiled.cause },
+        );
+      }
+
+      const invalid: { name: string; message: string; cause?: unknown } = {
+        name: tool.name,
+        message: compiled.message,
+      };
+
+      if (compiled.cause !== undefined) invalid.cause = compiled.cause;
+
+      options.onInvalidTool(invalid);
+
+      continue;
+    }
+
+    definitions[tool.name] = compiled.definition;
   }
 
   if (performance.now() >= expiresAt) expire();
@@ -143,64 +165,78 @@ export async function createMcpCatalog(
   return ToolCatalog.create(definitions);
 }
 
+type CreatedMcpTool =
+  | { ok: true; definition: ToolDefinition }
+  | { ok: false; message: string; cause?: unknown };
+
 function createMcpTool(
   client: Client,
   tool: Tool,
   onResponse: McpCatalogOptions["onToolResponse"],
   compilers: SchemaCompilers,
-): ToolDefinition {
+): CreatedMcpTool {
   const compiled = compileToolSchema(tool.inputSchema, compilers);
 
   if (!compiled.ok) {
-    throw new Error(
-      `Invalid input schema for tool ${JSON.stringify(tool.name)}: ${compiled.message}`,
-      { cause: compiled.cause },
-    );
+    const failure: CreatedMcpTool = { ok: false, message: compiled.message };
+
+    if (compiled.cause !== undefined) failure.cause = compiled.cause;
+
+    return failure;
   }
 
   return {
-    description: tool.description ?? `MCP tool: ${tool.name}`,
-    inputSchema: compiled.schema,
-    async execute(args, context) {
-      if (args !== undefined && !isArguments(args)) {
-        return ToolResult.failure("MCP tool arguments must be an object.");
-      }
-
-      context.signal.throwIfAborted();
-      const normalized = args ?? {};
-      const error = compiled.validate(normalized);
-
-      if (error !== undefined) {
-        return ToolResult.failure(`Invalid arguments for ${JSON.stringify(tool.name)}: ${error}`);
-      }
-
-      let response: CallToolResult;
-      try {
-        response = await client.callTool(
-          { name: tool.name, arguments: normalized },
-          { signal: context.signal },
-        );
-      } catch (cause) {
-        // The SDK also uses ProtocolError for local output validation. Both messages are public.
-        if (cause instanceof ProtocolError) {
-          return ToolResult.failure(
-            `MCP tool ${JSON.stringify(tool.name)} failed (code ${cause.code}): ${cause.message}`,
-            { cause },
-          );
+    ok: true,
+    definition: {
+      description: tool.description ?? `MCP tool: ${tool.name}`,
+      inputSchema: compiled.schema,
+      async execute(args, context) {
+        if (args !== undefined && !isArguments(args)) {
+          return ToolResult.failure("MCP tool arguments must be an object.");
         }
 
-        throw cause;
-      }
+        context.signal.throwIfAborted();
+        const normalized = args ?? {};
+        const error = compiled.validate(normalized);
 
-      onResponse?.(context, response.isError === true);
+        if (error !== undefined) {
+          return ToolResult.failure(`Invalid arguments for ${JSON.stringify(tool.name)}: ${error}`);
+        }
 
-      return ToolResult.success({
-        content: response.content,
-        ...(response.structuredContent === undefined
-          ? {}
-          : { structuredContent: response.structuredContent }),
-        ...(response.isError === undefined ? {} : { isError: response.isError }),
-      });
+        let response: CallToolResult;
+
+        try {
+          response = await client.callTool(
+            { name: tool.name, arguments: normalized },
+            { signal: context.signal },
+          );
+        } catch (cause) {
+          // The SDK also uses ProtocolError for local output validation. Both messages are public.
+          if (cause instanceof ProtocolError) {
+            return ToolResult.failure(
+              `MCP tool ${JSON.stringify(tool.name)} failed (code ${cause.code}): ${cause.message}`,
+              { cause },
+            );
+          }
+
+          throw cause;
+        }
+
+        onResponse?.(context, response.isError === true);
+
+        const result: {
+          content: CallToolResult["content"];
+          structuredContent?: CallToolResult["structuredContent"];
+          isError?: CallToolResult["isError"];
+        } = { content: response.content };
+
+        if (response.structuredContent !== undefined)
+          result.structuredContent = response.structuredContent;
+
+        if (response.isError !== undefined) result.isError = response.isError;
+
+        return ToolResult.success(result);
+      },
     },
   };
 }

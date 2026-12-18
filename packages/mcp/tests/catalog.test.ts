@@ -295,6 +295,26 @@ describe("createMcpCatalog discovery", () => {
     expect(await connection.client.ping()).toEqual({});
   });
 
+  test("skips individual tools with invalid schemas when onInvalidTool is supplied", async () => {
+    const server = toolServer();
+    server.server.setRequestHandler("tools/list", () => ({
+      tools: [
+        { name: "valid", description: "Valid tool", inputSchema: { type: "object" } },
+        { name: "broken", inputSchema: { type: "object", required: ["x", "x"] } },
+      ],
+    }));
+    await using connection = await connectMcp(server);
+    const skipped: { name: string; message: string }[] = [];
+
+    const catalog = await createMcpCatalog(connection.client, {
+      onInvalidTool: (tool) => skipped.push({ name: tool.name, message: tool.message }),
+    });
+
+    expect(Object.keys(catalog.tools)).toEqual(["valid"]);
+    expect(skipped).toHaveLength(1);
+    expect(skipped[0]?.name).toBe("broken");
+  });
+
   test("rejects discovery when the client is disconnected", async () => {
     const client = new Client({ name: "disconnected", version: "1" });
 
