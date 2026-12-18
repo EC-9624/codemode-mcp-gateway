@@ -9,8 +9,6 @@ to that package (for example, pass `examples/notion.json` there).
 
 ```sh
 bun run --cwd packages/gateway example
-# Equivalent root shortcut:
-bun run example:server
 ```
 
 [stdio-client.ts](stdio-client.ts) owns a source CLI process, selects explicit
@@ -32,7 +30,7 @@ In terminal 2:
 
 ```sh
 bun run gw status --config packages/gateway/examples/local.json
-GW_HTTP_TOKEN="$(bun run gw auth token)" bun run example:http
+GW_HTTP_TOKEN="$(bun run gw auth token)" bun run --cwd packages/gateway example:http
 ```
 
 [http-client.ts](http-client.ts) connects to the already-running gateway, performs
@@ -55,7 +53,7 @@ the local demo or routine verification.
 ```sh
 bun run gw doctor --config packages/gateway/examples/notion.json
 bun run gw auth login notion --config packages/gateway/examples/notion.json
-bun run example:notion packages/gateway/examples/notion.json "specific search phrase" \
+bun run --cwd packages/gateway example:notion examples/notion.json "specific search phrase" \
   --page "<page-url-or-id>" --expect "<known text>" --runs 3
 ```
 

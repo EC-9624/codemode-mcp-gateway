@@ -5,11 +5,11 @@ with **Bun 1.4.3**, after `bun install --frozen-lockfile --ignore-scripts` from 
 workspace root. No build is required. Package-local commands select development exports;
 installed consumers use compiled public exports instead.
 
-| Package  | Guide                                                         | Root shortcut            | Expected result                         |
-| -------- | ------------------------------------------------------------- | ------------------------ | --------------------------------------- |
-| Codemode | [Execution examples](../packages/codemode/examples/README.md) | `bun run example`        | Host report with value `42`             |
-| MCP      | [Adapter examples](../packages/mcp/examples/README.md)        | `bun run example:mcp`    | Sum `5`, handled failure, 3,000 records |
-| Gateway  | [Gateway examples](../packages/gateway/examples/README.md)    | `bun run example:server` | Discover/describe `math.add`, then `5`  |
+| Package  | Guide                                                         | Command                                  | Expected result                         |
+| -------- | ------------------------------------------------------------- | ---------------------------------------- | --------------------------------------- |
+| Codemode | [Execution examples](../packages/codemode/examples/README.md) | `bun run example`                        | Host report with value `42`             |
+| MCP      | [Adapter examples](../packages/mcp/examples/README.md)        | `bun run --cwd packages/mcp example`     | Sum `5`, handled failure, 3,000 records |
+| Gateway  | [Gateway examples](../packages/gateway/examples/README.md)    | `bun run --cwd packages/gateway example` | Discover/describe `math.add`, then `5`  |
 
 The default examples are synthetic and local: no setup, credentials, provider access,
 or paid model calls. HTTP needs a separately running gateway and a private token;

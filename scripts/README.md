@@ -29,12 +29,12 @@ These checks protect different boundaries; they are not installation prerequisit
 ## Examples
 
 Runnable demos live in each package's `examples/`, with the shared synthetic
-upstream under `examples/shared/`. Root `example`, `example:mcp`, and `example:server`
-forward to the owning package. `example:http` connects to an already-running gateway;
-`example:notion` remains an explicitly authorized real-account workflow. The
-[example index](../examples/README.md) lists commands and expected outcomes.
+upstream under `examples/shared/`. Run `bun run example` for codemode, or run
+package-local commands directly (`bun run --cwd packages/mcp example`,
+`bun run --cwd packages/gateway example`, `example:http`, `example:notion`).
+The [example index](../examples/README.md) lists commands and expected outcomes.
 
-## Optional diagnostics
+## Optional search diagnostics
 
 Production search is generic BM25 over runtime MCP listings, owned by
 `packages/mcp`. Keep two optional search diagnostics, separate from normal tests:
@@ -62,17 +62,3 @@ an isolated child and 120-second watchdog. The benchmark has a 1 GiB phase-bound
 RSS guard, not machine-specific latency gates; it exits nonzero on budget failures
 and retains partial results. Both maintained diagnostics emit JSON Lines and
 fingerprint the current MCP ranking source. See the [benchmark guide](../docs/search-benchmarks.md).
-
-Domain-specific synthetic suites and text/native model harnesses are
-[archived under `studies/search/`](studies/search/README.md). Their original
-judgments, thresholds, approval gates, fixtures, and measurements are retained;
-their former root command aliases are removed.
-
-Execution/memory/concurrency/reliability baselines, gateway soak, HTTP-idle probes,
-scripted agent validation, and the stdio observer remain opt-in. Their fixtures
-and helpers stay with them. None runs during installation or routine `check`.
-`validate:models --approve-model-calls` additionally requires explicit approval
-and may incur provider charges.
-
-[Historical studies](studies/README.md) are archived separately, with their original
-measurement evidence retained. They are not current acceptance checks.

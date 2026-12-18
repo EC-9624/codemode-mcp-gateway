@@ -31,8 +31,7 @@ configuration by default and only merges it with `--apply` (confirmation or `--y
 preserving symlinks); `gw import` reads existing client configs and extracts literal
 secrets into `{secret:NAME}` storage. Existing upstream definitions and explicit OAuth
 login remain.
-The package's `example` (root
-shortcut `example:server`) starts a client and the gateway,
+The package's `example` starts a client and the gateway,
 discovers the synthetic upstream's tools, and executes a call end to end.
 In stdio mode stdout is exclusively MCP traffic; diagnostics use stderr.
 
@@ -549,7 +548,7 @@ From the repository root:
 
 ```sh
 bun run gw auth login notion --config packages/gateway/examples/notion.json
-bun run example:notion packages/gateway/examples/notion.json "your test page" \
+bun run --cwd packages/gateway example:notion examples/notion.json "your test page" \
   --page "<page-url-or-id>" --expect "<known text>" --runs 3
 bun run gw auth logout notion --config packages/gateway/examples/notion.json
 ```

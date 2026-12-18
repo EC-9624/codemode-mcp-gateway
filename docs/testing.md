@@ -262,10 +262,6 @@ with its helper files outside the checkout. They do not authorize a real provide
 HTTP session tests also check that advertised output-lifetime guidance matches
 observed session cleanup. Package verification requires README assets.
 
-Timing-sensitive `validate:http-idle` and the managed-gateway smoke are separate
-local diagnostics. `validate:models --approve-model-calls` is a separately approved,
-paid actual-agent run; never add it to routine package or CI checks.
-
 ## References
 
 - [Google: behavior, clarity, and DAMP tests](https://abseil.io/resources/swe-book/html/ch12.html)

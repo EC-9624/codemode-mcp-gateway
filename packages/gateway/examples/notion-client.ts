@@ -283,7 +283,7 @@ async function runStep(step: string, code: string, iteration: number, agent: num
 
 function argumentsOf(args: string[]) {
   const usage =
-    "Usage: bun run example:notion <config> <query> [--page <url-or-id>] [--expect <marker>] [--runs <1-20>] [--agents <1-8>] [--gateway <installed-gw-path>]";
+    "Usage: bun run --cwd packages/gateway example:notion <config> <query> [--page <url-or-id>] [--expect <marker>] [--runs <1-20>] [--agents <1-8>] [--gateway <installed-gw-path>]";
 
   let parsed;
   try {

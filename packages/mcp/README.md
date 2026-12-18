@@ -59,7 +59,7 @@ The MCP server does not instantiate QuickJS or inject discovery. Use
 `createDiscoveryTools` explicitly, or use `codemode-mcp-gateway`, which supplies
 discovery and qualifies upstream names so they cannot overwrite its helpers.
 An upstream `searchTools` stays callable as `tools["server.searchTools"]`.
-The root shortcut `bun run example:mcp` runs the client-adapter example.
+Run the client-adapter example with `bun run --cwd packages/mcp example`.
 
 ## Results and failures
 
@@ -139,8 +139,8 @@ with the same query to browse more matches. Helpers never invoke target tools.
 Migration: import `ToolCatalog`, `ToolDescription`, `ToolSearchPage`, and
 `createDiscoveryTools` from `@codemode-mcp-gateway/mcp`, not `codemode`.
 `defineTool`, `ToolDefinition`, validation, and execution remain in `codemode`.
-Earlier domain-specific ranking guarantees are superseded; the old implementation
-and tests remain under `scripts/fixtures/search-legacy/` for historical checks only.
+Earlier domain-specific ranking rules and tests were retired after migrating to
+generic BM25 over runtime MCP metadata.
 
 For discovery against your own stdio server, without binding any target for execution:
 

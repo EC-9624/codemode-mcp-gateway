@@ -23,17 +23,13 @@
 
 ## Optional diagnostics
 
-These are not setup steps or automatic installation/CI prerequisites. Run heavy
-diagnostics serially; model/provider workflows require separate explicit authorization.
-
-- [Scripted CLI workflows](agent-validation.md): synthetic, no model/provider calls.
 - [Search benchmarks](search-benchmarks.md): current BM25 performance/capacity and offline real-metadata relevance comparison; no model calls.
-- [Managed-upstream transport soak](gateway-soak.md): controlled stdio/HTTP faults.
-- [Bounded library reliability](reliability.md): in-memory composition, not managed Gateway hosting.
-- [Actual model-agent validation](model-validation.md): paid calls requiring approval.
 
 ## History
 
-[Archived evidence](archive/README.md) retains investigations and retired workflows.
-Versions, names, measurements, and historical client configuration are not current
-setup instructions. Preserving a record does not mean its commands work against today's tree.
+[Archived evidence](archive/README.md) and the historical validation reports
+([scripted CLI workflows](agent-validation.md), [managed-upstream transport soak](gateway-soak.md),
+[bounded library reliability](reliability.md), and [model-agent validation](model-validation.md))
+retain dated investigations and retired workflows. Versions, names, measurements,
+and historical client configuration are not current setup instructions. Preserving
+a record does not mean its commands work against today's tree.

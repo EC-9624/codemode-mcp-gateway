@@ -9,7 +9,7 @@ if (token === undefined || token === "")
   );
 
 if (process.argv.length > 3)
-  throw new Error("Usage: bun run example:http [http://127.0.0.1:4791/mcp]");
+  throw new Error("Usage: bun run --cwd packages/gateway example:http [http://127.0.0.1:4791/mcp]");
 
 const url = new URL(process.argv[2] ?? "http://127.0.0.1:4791/mcp");
 if (

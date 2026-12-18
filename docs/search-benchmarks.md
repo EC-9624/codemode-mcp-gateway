@@ -102,17 +102,10 @@ Apple M3 Pro run, the 50k short-description case built in 226.9 ms, peaked at
 This is one synthetic workload on one machine, not a general capacity or latency
 guarantee, nor a controlled speedup claim against historical reports.
 
-## Archived experiments
-
-Domain-specific synthetic relevance/stress suites and the text/native Luna
-discovery harnesses are retained under
-[`scripts/studies/search/`](../scripts/studies/search/README.md), off the root search
-command surface. Their fixtures, original thresholds, frozen candidates, licenses,
-and measurement files are preserved. Archiving did not run a model or authorize
-future subscription usage.
+## Historical reports
 
 The [old real-metadata results](search-comparison.md),
 [synthetic measurements](search-evaluation.md), [stress history](search-stress.md),
 [text-protocol results](search-discovery.md), and [native preparation](search-native.md)
 are explicitly historical. They must not be presented as measurements of the
-replacement BM25 policy.
+replacement BM25 policy; the retired study harnesses were removed from `scripts/`.
