@@ -12,6 +12,8 @@ import {
   inspectPrivateDirectory,
   openPrivateFile,
   resolveStateDirectory,
+  verifyPrivateFile,
+  writePrivateSnapshot,
 } from "../private-fs.ts";
 
 /**
@@ -86,7 +88,7 @@ export function fileCredentialStore(
       if (!existing.ok) return existing;
 
       try {
-        await writeSnapshot(location.value.path, JSON.stringify(parsed.data) + "\n");
+        await writePrivateSnapshot(location.value.path, JSON.stringify(parsed.data) + "\n");
       } catch (cause) {
         return AuthResult.failure(
           "storage",
@@ -163,53 +165,37 @@ async function openCredential(path: string) {
   const opened = await openPrivateFile(path);
   if (opened.ok) return AuthResult.success(opened.file);
 
-  if (opened.kind === "unsafe")
+  return credentialFailure(opened);
+}
+
+async function verifyCredential(path: string): Promise<AuthResult<boolean>> {
+  const verified = await verifyPrivateFile(path);
+  if (verified.ok) return AuthResult.success(verified.exists);
+
+  return credentialFailure(verified);
+}
+
+function credentialFailure(
+  failure:
+    | { readonly kind: "unsafe" }
+    | { readonly kind: "open" | "stat" | "close"; readonly cause: unknown },
+): AuthResult<never> {
+  if (failure.kind === "unsafe")
     return AuthResult.failure(
       "storage",
       "The OAuth credential file must be a regular file owned by this user with mode 0600.",
     );
 
-  if (opened.kind === "stat")
+  if (failure.kind === "open")
     return AuthResult.failure(
       "storage",
-      "Could not inspect the OAuth credential file.",
-      opened.cause,
+      "Could not open the non-symlinked OAuth credential file.",
+      failure.cause,
     );
 
   return AuthResult.failure(
     "storage",
-    "Could not open the non-symlinked OAuth credential file.",
-    opened.cause,
+    "Could not inspect the OAuth credential file.",
+    failure.cause,
   );
-}
-
-async function verifyCredential(path: string): Promise<AuthResult<boolean>> {
-  const opened = await openCredential(path);
-  if (!opened.ok) return opened;
-
-  if (opened.value === undefined) return AuthResult.success(false);
-
-  try {
-    await opened.value.close();
-  } catch (cause) {
-    return AuthResult.failure("storage", "Could not inspect the OAuth credential file.", cause);
-  }
-
-  return AuthResult.success(true);
-}
-
-async function writeSnapshot(path: string, content: string): Promise<void> {
-  const temporary = path + "." + crypto.randomUUID() + ".tmp";
-  try {
-    // Close before replacement for Windows. Readers see only the old or new complete snapshot.
-    {
-      await using owned = await promises.open(temporary, "wx", 0o600);
-      await owned.writeFile(content, "utf8");
-      await owned.sync();
-    }
-
-    await promises.rename(temporary, path);
-  } finally {
-    await promises.rm(temporary, { force: true });
-  }
 }

@@ -50,6 +50,7 @@ export async function oauthFixture(
     authorizationScopes?: readonly string[];
     mcp?: (request: Request) => Promise<Response | undefined>;
     unauthorized?: (request: Request) => void | Promise<void>;
+    registration?: boolean;
   } = {},
 ) {
   await using setup = new AsyncDisposableStack();
@@ -93,18 +94,23 @@ export async function oauthFixture(
       }
 
       if (url.pathname === "/.well-known/oauth-authorization-server") {
-        return Response.json({
+        const metadata: Record<string, unknown> = {
           issuer: listener.url.href,
           authorization_endpoint: new URL("/authorize", listener.url).href,
           token_endpoint: new URL("/token", listener.url).href,
-          registration_endpoint: new URL("/register", listener.url).href,
           response_types_supported: ["code"],
           grant_types_supported: ["authorization_code", "refresh_token"],
           code_challenge_methods_supported: ["S256"],
           token_endpoint_auth_methods_supported: ["none"],
           authorization_response_iss_parameter_supported: true,
           scopes_supported: options.authorizationScopes ?? ["read", "write", "offline_access"],
-        });
+        };
+
+        if (options.registration !== false) {
+          metadata.registration_endpoint = new URL("/register", listener.url).href;
+        }
+
+        return Response.json(metadata);
       }
 
       if (url.pathname === "/register") {
@@ -128,7 +134,10 @@ export async function oauthFixture(
 
       if (url.pathname === "/authorize") {
         challenge = url.searchParams.get("code_challenge") ?? "";
-        const callback = new URL(url.searchParams.get("redirect_uri") ?? redirectUri);
+        const requestedRedirect = url.searchParams.get("redirect_uri");
+        if (requestedRedirect !== null) redirectUri = requestedRedirect;
+
+        const callback = new URL(redirectUri);
         callback.searchParams.set("state", url.searchParams.get("state") ?? "");
         callback.searchParams.set("iss", listener.url.href);
         callback.searchParams.set(

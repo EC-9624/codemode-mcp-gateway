@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { ServerConfiguration } from "../config.ts";
 import { AuthResult } from "./result.ts";
+import type { SecretStore } from "./secrets.ts";
 
 const client = z.object({
   client_id: z.string().min(1),
@@ -63,6 +64,8 @@ export type OAuthConnection = {
   id: string;
   url: string;
   scope?: string;
+  clientId?: string;
+  clientSecret?: string;
 };
 
 /**
@@ -78,6 +81,7 @@ export type CredentialStore = {
 /** Hosts may inject a scoped store; CLI commands use private file-backed credentials. */
 export type CredentialOptions = {
   store?: (connection: OAuthConnection) => CredentialStore;
+  secrets?: SecretStore;
   lockDirectory?: string;
 };
 
@@ -92,11 +96,19 @@ export function oauthConnection(
     );
   }
 
-  return AuthResult.success({
+  const connection: OAuthConnection = {
     id: name,
     url: new URL(upstream.url).href,
-    ...(upstream.oauth.scope === undefined ? {} : { scope: upstream.oauth.scope }),
-  });
+  };
+
+  if (upstream.oauth.scope !== undefined) connection.scope = upstream.oauth.scope;
+
+  if (upstream.oauth.clientId !== undefined) connection.clientId = upstream.oauth.clientId;
+
+  if (upstream.oauth.clientSecret !== undefined)
+    connection.clientSecret = upstream.oauth.clientSecret;
+
+  return AuthResult.success(connection);
 }
 
 export function credentialName(connection: OAuthConnection): string {

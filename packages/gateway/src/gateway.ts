@@ -134,6 +134,15 @@ export class Gateway implements AsyncDisposable {
     return this.upstreams.map((upstream) => upstream.status());
   }
 
+  /** Immediately retry degraded or newly authorized upstreams without waiting for backoff. */
+  async reconnect(): Promise<ServerStatus[]> {
+    if (this.shutdown.signal.aborted) return this.status();
+
+    await this.recover(true);
+
+    return this.status();
+  }
+
   /** Read current metadata without connecting, refreshing discovery, or executing tools. */
   listTools(): ToolList {
     const tools: ToolList["tools"] = [];
@@ -255,8 +264,10 @@ export class Gateway implements AsyncDisposable {
     this.timer.unref();
   }
 
-  private async recover() {
-    const results = await Promise.allSettled(this.upstreams.map((upstream) => upstream.recover()));
+  private async recover(force = false) {
+    const results = await Promise.allSettled(
+      this.upstreams.map((upstream) => upstream.recover(force)),
+    );
 
     for (const result of results) if (result.status === "rejected") throw result.reason;
   }

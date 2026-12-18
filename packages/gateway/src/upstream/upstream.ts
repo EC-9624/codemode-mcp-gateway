@@ -7,6 +7,7 @@ import { GatewayError } from "../errors.ts";
 import { AuthorizationError } from "../auth/result.ts";
 import { credentialVersion, oauthConnection, type CredentialOptions } from "../auth/credentials.ts";
 import { fileCredentialStore } from "../auth/file-store.ts";
+import { fileSecretStore, type SecretStore } from "../auth/secrets.ts";
 
 type PublicFailure = Extract<ServerStatus, { state: "failed" | "needs-auth" }>["error"];
 
@@ -41,6 +42,7 @@ export class Upstream {
   private state: State;
   private updatedAt = new Date().toISOString();
   private readonly auth: ConnectionAuth;
+  private readonly secrets: SecretStore;
   private version = credentialVersion(undefined);
   private readonly blocked = new Map<string, AuthorizationError>();
   private attempt = 0;
@@ -60,6 +62,7 @@ export class Upstream {
     },
   ) {
     this.state = { kind: config.disabled ? "disabled" : "connecting" };
+    this.secrets = options.secrets ?? fileSecretStore();
     const oauth = oauthConnection(name, config);
     this.auth = oauth.ok
       ? {
@@ -103,7 +106,7 @@ export class Upstream {
     return this.state.kind === "connected" ? this.state.lease.snapshot : undefined;
   }
 
-  async recover(): Promise<void> {
+  async recover(force = false): Promise<void> {
     if (this.signal.aborted) return;
 
     if (this.state.kind === "needs-auth" && this.auth.kind === "oauth") {
@@ -111,10 +114,10 @@ export class Upstream {
 
       if (!loaded.ok || loaded.value?.authorization.status !== "authorized") return;
 
-      if (credentialVersion(loaded.value) === this.version) return;
+      if (!force && credentialVersion(loaded.value) === this.version) return;
 
       await this.start();
-    } else if (this.state.kind === "failed" && Date.now() >= this.state.retryAt) {
+    } else if (this.state.kind === "failed" && (force || Date.now() >= this.state.retryAt)) {
       await this.start();
     }
   }
@@ -178,28 +181,35 @@ export class Upstream {
               },
             };
 
-      connection = await connectUpstream(this.config, this.directory, this.signal, guarded, {
-        closed: () => {
-          if (this.signal.aborted || this.attempt !== attempt || this.state.kind !== "connected")
-            return;
+      connection = await connectUpstream(
+        this.config,
+        this.directory,
+        this.signal,
+        guarded,
+        {
+          closed: () => {
+            if (this.signal.aborted || this.attempt !== attempt || this.state.kind !== "connected")
+              return;
 
-          this.unavailable({
-            kind: "connection",
-            message:
-              "Upstream connection closed or session expired; reconnection will be attempted automatically.",
-          });
-        },
-        authorization: {
-          failed: (error) => {
-            // A pre-exchange failure leaves this session and its refresh latch usable.
-            if (error.recovery === "retry") return;
-
-            if (!this.signal.aborted) this.authorizationFailed(error, attempt);
+            this.unavailable({
+              kind: "connection",
+              message:
+                "Upstream connection closed or session expired; reconnection will be attempted automatically.",
+            });
           },
-          message: (error) =>
-            error.recovery === "retry" ? error.message : this.authMessage(error),
+          authorization: {
+            failed: (error) => {
+              // A pre-exchange failure leaves this session and its refresh latch usable.
+              if (error.recovery === "retry") return;
+
+              if (!this.signal.aborted) this.authorizationFailed(error, attempt);
+            },
+            message: (error) =>
+              error.recovery === "retry" ? error.message : this.authMessage(error),
+          },
         },
-      });
+        this.secrets,
+      );
     } catch (cause) {
       if (isCancellation(cause, this.signal)) return;
 

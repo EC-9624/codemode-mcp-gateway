@@ -1,7 +1,8 @@
 import { constants, promises, type Stats } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
+import { GatewayError } from "./errors.ts";
 
 export type StateDirectoryResult = { ok: true; path: string } | { ok: false; message: string };
 
@@ -15,6 +16,20 @@ export type PrivateFileResult =
   | { ok: true; file: undefined }
   | { ok: false; kind: "open" | "stat"; cause: unknown }
   | { ok: false; kind: "unsafe" };
+
+export type PrivateFileVerification =
+  | { ok: true; exists: boolean }
+  | { ok: false; kind: "open" | "stat" | "close"; cause: unknown }
+  | { ok: false; kind: "unsafe" };
+
+export type AtomicWriteOptions = {
+  readonly temporaryPrefix: string;
+  readonly symlinkTargetError: (path: string) => string;
+  readonly notRegularFileError: (path: string) => string;
+  readonly inspectError: (path: string) => string;
+  readonly directoryError?: string;
+  readonly writeError: (target: string) => string;
+};
 
 export function hasErrorCode(cause: unknown, code: string): boolean {
   return cause instanceof Error && "code" in cause && cause.code === code;
@@ -103,4 +118,101 @@ export async function openPrivateFile(path: string): Promise<PrivateFileResult> 
   owned.move();
 
   return { ok: true, file, info };
+}
+
+/** Verify an existing private file by opening and closing it without reading its contents. */
+export async function verifyPrivateFile(path: string): Promise<PrivateFileVerification> {
+  const opened = await openPrivateFile(path);
+  if (!opened.ok) return opened;
+
+  if (opened.file === undefined) return { ok: true, exists: false };
+
+  try {
+    await opened.file.close();
+  } catch (cause) {
+    return { ok: false, kind: "close", cause };
+  }
+
+  return { ok: true, exists: true };
+}
+
+/**
+ * Atomically replace a file while preserving existing symlink targets and file modes.
+ * Temporary files are created owner-only and removed on every failure path.
+ */
+export async function writeAtomicPreservingSymlink(
+  path: string,
+  content: string,
+  options: AtomicWriteOptions,
+): Promise<string> {
+  let target = resolve(path);
+  let mode = 0o600;
+
+  try {
+    const info = await promises.lstat(target);
+
+    if (info.isSymbolicLink()) {
+      target = await promises.realpath(target);
+      const realInfo = await promises.stat(target);
+
+      if (!realInfo.isFile()) throw new GatewayError(options.symlinkTargetError(path));
+
+      mode = realInfo.mode & 0o777;
+    } else if (info.isFile()) {
+      mode = info.mode & 0o777;
+    } else {
+      throw new GatewayError(options.notRegularFileError(path));
+    }
+  } catch (cause) {
+    if (cause instanceof GatewayError) throw cause;
+
+    if (!hasErrorCode(cause, "ENOENT")) {
+      throw new GatewayError(options.inspectError(path), { cause });
+    }
+  }
+
+  try {
+    await promises.mkdir(dirname(target), { recursive: true, mode: 0o700 });
+  } catch (cause) {
+    if (options.directoryError === undefined) throw cause;
+
+    throw new GatewayError(options.directoryError, { cause });
+  }
+
+  const temporary = join(dirname(target), `${options.temporaryPrefix}${crypto.randomUUID()}.tmp`);
+
+  try {
+    await atomicReplaceFile(target, content, temporary, mode);
+  } catch (cause) {
+    throw new GatewayError(options.writeError(target), { cause });
+  }
+
+  return target;
+}
+
+/** Write a complete private snapshot and replace the destination atomically. */
+export async function writePrivateSnapshot(path: string, content: string): Promise<void> {
+  const temporary = path + "." + crypto.randomUUID() + ".tmp";
+
+  await atomicReplaceFile(path, content, temporary, 0o600);
+}
+
+async function atomicReplaceFile(
+  target: string,
+  content: string,
+  temporary: string,
+  mode: number,
+): Promise<void> {
+  try {
+    // Close before replacement for Windows. Readers see only the old or new complete snapshot.
+    {
+      await using file = await promises.open(temporary, "wx", mode);
+      await file.writeFile(content, "utf8");
+      await file.sync();
+    }
+
+    await promises.rename(temporary, target);
+  } finally {
+    await promises.rm(temporary, { force: true });
+  }
 }

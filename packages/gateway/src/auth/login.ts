@@ -1,4 +1,9 @@
-import { authenticationTarget, readConfiguration } from "../config.ts";
+import {
+  authenticationTarget,
+  readConfiguration,
+  readEditableConfiguration,
+  writeConfiguration,
+} from "../config.ts";
 import {
   oauthConnection,
   type CredentialOptions,
@@ -7,13 +12,15 @@ import {
 } from "./credentials.ts";
 import { fileCredentialStore } from "./file-store.ts";
 import { acquireLease } from "./lease.ts";
-import { authorize, isInvalidClient, oauthFailure } from "./oauth.ts";
+import { authorize, isInvalidClient, oauthFailure, type AuthorizeOptions } from "./oauth.ts";
 import { AuthResult } from "./result.ts";
 import { isDeepStrictEqual } from "node:util";
 
 export type LoginOptions = CredentialOptions & {
   server?: string;
   signal?: AbortSignal;
+  /** Ignore any previously saved DCR client registration and re-authorize cleanly. */
+  force?: boolean;
   /** Receives only an authorization URL, never tokens or the PKCE verifier. */
   authorize?: (url: URL) => Promise<void>;
   /** Deadline for lock acquisition, discovery, browser waiting, and token exchange. */
@@ -32,7 +39,35 @@ export async function login(path: string, options: LoginOptions = {}): Promise<A
 
   const config = await readConfiguration(path);
   const target = authenticationTarget(config, options.server);
-  const connection = oauthConnection(target.name, target.config);
+  let enableOAuthInConfig = false;
+  let effectiveConfig = target.config;
+
+  // Allow explicit `gw auth login <server>` on remote servers that omitted `oauth` in dotfiles
+  // (as long as they did not opt out with `oauth: false` or configure a static Authorization header).
+  if (
+    options.server !== undefined &&
+    effectiveConfig.type === "remote" &&
+    effectiveConfig.oauth === undefined &&
+    !Object.keys(effectiveConfig.headers ?? {}).some(
+      (name) => name.toLowerCase() === "authorization",
+    )
+  ) {
+    const url = URL.parse(effectiveConfig.url);
+
+    const eligible =
+      url !== null &&
+      url.username === "" &&
+      url.password === "" &&
+      url.hash === "" &&
+      (url.protocol === "https:" || ["127.0.0.1", "[::1]", "localhost"].includes(url.hostname));
+
+    if (eligible) {
+      effectiveConfig = { ...effectiveConfig, oauth: {} };
+      enableOAuthInConfig = true;
+    }
+  }
+
+  const connection = oauthConnection(target.name, effectiveConfig);
   if (!connection.ok) return connection;
 
   using deadlineCleanup = new DisposableStack();
@@ -52,7 +87,19 @@ export async function login(path: string, options: LoginOptions = {}): Promise<A
   ]);
 
   const store = (options.store ?? fileCredentialStore)(connection.value);
-  const prepared = await prepareLogin(connection.value, store, signal, options.lockDirectory);
+  const authorizeOptions: AuthorizeOptions = {};
+
+  if (options.force !== undefined) authorizeOptions.force = options.force;
+
+  if (options.secrets !== undefined) authorizeOptions.secrets = options.secrets;
+
+  const prepared = await prepareLogin(
+    connection.value,
+    store,
+    signal,
+    options.lockDirectory,
+    authorizeOptions,
+  );
 
   if (!prepared.ok) return signal.aborted ? oauthFailure(signal.reason, signal) : prepared;
 
@@ -109,7 +156,20 @@ export async function login(path: string, options: LoginOptions = {}): Promise<A
     return cleared.ok ? completed : cleared;
   }
 
-  return await guarded.save(completed.value);
+  const saved = await guarded.save(completed.value);
+  if (!saved.ok) return saved;
+
+  if (enableOAuthInConfig) {
+    const editable = await readEditableConfiguration(path);
+    const server = editable?.mcp.servers[target.name];
+
+    if (editable !== undefined && server?.type === "remote" && server.oauth === undefined) {
+      editable.mcp.servers[target.name] = { ...server, oauth: {} };
+      await writeConfiguration(path, editable);
+    }
+  }
+
+  return saved;
 }
 
 /**
@@ -141,6 +201,7 @@ async function prepareLogin(
   store: CredentialStore,
   signal: AbortSignal,
   directory: string | undefined,
+  options: AuthorizeOptions,
 ) {
   const acquired = await acquireLease(connection, directory, { signal });
   if (!acquired.ok) return acquired;
@@ -151,6 +212,7 @@ async function prepareLogin(
     connection,
     lease.guard(store),
     AbortSignal.any([signal, lease.signal]),
+    options,
   );
 
   const held = lease.check();

@@ -175,6 +175,9 @@ export class GatewayHttpServer implements AsyncDisposable {
     if (url.pathname === "/tools" && request.method === "GET")
       return Response.json(this.gateway.listTools());
 
+    if (url.pathname === "/reconnect" && request.method === "POST")
+      return Response.json({ upstreams: await this.gateway.reconnect() });
+
     if (url.pathname !== "/mcp") return new Response("Not found", { status: 404 });
 
     if (!["GET", "POST", "DELETE"].includes(request.method))

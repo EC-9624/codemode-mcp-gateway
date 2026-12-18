@@ -20,6 +20,8 @@ import {
 import { listenForCallback } from "./loopback.ts";
 import { AuthResult, AuthorizationError } from "./result.ts";
 import { oauthDeadline, oauthEndpoint } from "./network.ts";
+import { fileSecretStore, loadNamedSecrets, type SecretStore } from "./secrets.ts";
+import { resolveTemplate } from "../config.ts";
 
 export type OAuthDiscovery = {
   issuer: string;
@@ -30,14 +32,53 @@ export type OAuthDiscovery = {
   challengeScope: string | undefined;
 };
 
+export type AuthorizeOptions = {
+  force?: boolean;
+  secrets?: SecretStore;
+};
+
 /** Prepare one browser authorization attempt. The caller owns it and saves its completed grant. */
 export async function authorize(
   connection: OAuthConnection,
   store: CredentialStore,
   signal: AbortSignal,
+  options: AuthorizeOptions = {},
 ) {
   const stored = await store.load();
   if (!stored.ok) return stored;
+
+  let staticClient: { client_id: string; client_secret?: string } | undefined;
+
+  if (connection.clientId !== undefined) {
+    staticClient = { client_id: connection.clientId };
+
+    if (connection.clientSecret !== undefined) {
+      const secretNames = [
+        ...connection.clientSecret.matchAll(/\{secret:([A-Za-z_][A-Za-z0-9_-]*)\}/g),
+      ].flatMap((match) => (match[1] === undefined ? [] : [match[1]]));
+
+      let secretValues: Readonly<Record<string, string | undefined>> = {};
+
+      if (secretNames.length > 0) {
+        const loaded = await loadNamedSecrets(options.secrets ?? fileSecretStore(), secretNames);
+        if (!loaded.ok)
+          return AuthResult.failure("storage", loaded.error.message, loaded.error.cause);
+
+        secretValues = loaded.value;
+      }
+
+      const resolved = resolveTemplate(
+        connection.clientSecret,
+        `OAuth clientSecret for ${JSON.stringify(connection.id)}`,
+        process.env,
+        secretValues,
+      );
+
+      if (!resolved.ok) return AuthResult.failure("invalid", resolved.message);
+
+      staticClient.client_secret = resolved.value;
+    }
+  }
 
   const discovered = await discoverOAuth(connection, signal);
   if (!discovered.ok) return discovered;
@@ -69,6 +110,8 @@ export async function authorize(
   const expiresAt = previous?.client.client_secret_expires_at;
 
   const reusable =
+    !options.force &&
+    staticClient === undefined &&
     previous !== undefined &&
     previous.upstreamUrl === connection.url &&
     previous.issuer === discovery.issuer &&
@@ -88,19 +131,18 @@ export async function authorize(
   if (!callback.ok) return callback;
 
   const listener = setup.use(callback.value);
-  let client = reusable ? previous.client : undefined;
+  let client = staticClient ?? (reusable ? previous.client : undefined);
   if (client === undefined) {
     if (discovery.metadata.registration_endpoint === undefined) {
       return AuthResult.failure(
         "unsupported",
-        "This OAuth server does not support dynamic registration. Pre-registered clients and client metadata documents are not implemented yet.",
+        "This OAuth server does not support dynamic registration. Configure oauth.clientId (and optional oauth.clientSecret) in config.json.",
       );
     }
 
     try {
-      // Intentionally retain deprecated DCR: initial login has no CIMD or pre-registered
-      // client support yet. Prefer CIMD once a metadata URL can be configured and the
-      // server advertises support, retaining DCR as a compatibility fallback.
+      // Intentionally retain deprecated DCR: initial login has no CIMD yet.
+      // Pre-registered oauth.clientId/clientSecret is supported above when DCR is unavailable.
       // https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2858
       client = await registerClient(discovery.authorizationServerUrl, {
         metadata: discovery.metadata,

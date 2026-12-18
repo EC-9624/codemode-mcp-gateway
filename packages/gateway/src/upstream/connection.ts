@@ -7,8 +7,14 @@ import {
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { ToolResult, type ToolDefinition } from "@codemode-mcp-gateway/codemode";
 import { createMcpCatalog, ToolCatalog } from "@codemode-mcp-gateway/mcp";
-import { resolveHeaders, type ServerConfiguration } from "../config.ts";
+import {
+  referencedTemplates,
+  resolveEnvironment,
+  resolveHeaders,
+  type ServerConfiguration,
+} from "../config.ts";
 import type { CredentialStore, OAuthConnection } from "../auth/credentials.ts";
+import { fileSecretStore, loadNamedSecrets, type SecretStore } from "../auth/secrets.ts";
 import { OAuthSession } from "../auth/session.ts";
 import { AuthorizationError } from "../auth/result.ts";
 import { GatewayError } from "../errors.ts";
@@ -50,6 +56,7 @@ export async function connectUpstream(
   signal: AbortSignal,
   auth: ConnectionAuth,
   events: ConnectionEvents,
+  secrets: SecretStore = fileSecretStore(),
 ) {
   // Partial setup failures await registered cleanup in reverse order before rejecting.
   await using setup = new AsyncDisposableStack();
@@ -92,10 +99,21 @@ export async function connectUpstream(
 
   setup.defer(() => clearTimeout(timer));
 
+  const requiredSecrets = referencedTemplates(upstream).secrets;
+  let secretValues: Readonly<Record<string, string | undefined>> = {};
+
+  if (requiredSecrets.length > 0) {
+    const loaded = await loadNamedSecrets(secrets, requiredSecrets);
+    if (!loaded.ok) throw new GatewayError(loaded.error.message, { cause: loaded.error.cause });
+
+    secretValues = loaded.value;
+  }
+
   const transport = createTransport(
     upstream,
     directory,
     session,
+    secretValues,
     () => (initialized ? undefined : handshake),
     () => {
       if (disconnected) return;
@@ -172,9 +190,24 @@ export async function connectUpstream(
   }
 
   let catalog: ToolCatalog;
+  const skippedTools: { name: string; message: string }[] = [];
+
   try {
-    catalog = await createMcpCatalog(client, { signal });
+    catalog = await createMcpCatalog(client, {
+      signal,
+      onInvalidTool: (tool) => skippedTools.push({ name: tool.name, message: tool.message }),
+    });
+
+    if (skippedTools.length > 0 && Object.keys(catalog.tools).length === 0) {
+      throw new UpstreamError(
+        "discovery",
+        `Upstream tool discovery failed: every advertised tool had an invalid schema (${skippedTools[0]?.name}).`,
+        undefined,
+      );
+    }
   } catch (cause) {
+    if (cause instanceof UpstreamError) throw cause;
+
     if (cause instanceof AuthorizationError) {
       authorizationUnavailable = true;
       throw cause;
@@ -210,20 +243,30 @@ function createTransport(
   upstream: ServerConfiguration,
   directory: string,
   session: OAuthSession | undefined,
+  secrets: Readonly<Record<string, string | undefined>>,
   connectionSignal: () => AbortSignal | undefined,
   invalidated: () => void,
 ) {
   if (upstream.type === "local") {
+    let env: Record<string, string> | undefined;
+
+    if (upstream.environment !== undefined) {
+      const resolved = resolveEnvironment(upstream.environment, process.env, secrets);
+      if (!resolved.ok) throw new GatewayError(resolved.message);
+
+      env = resolved.environment;
+    }
+
     return new StdioClientTransport({
       command: upstream.command[0],
       args: upstream.command.slice(1),
-      ...(upstream.environment === undefined ? {} : { env: upstream.environment }),
+      ...(env === undefined ? {} : { env }),
       cwd: resolve(directory, upstream.cwd ?? "."),
       stderr: "inherit",
     });
   }
 
-  const headers = resolveHeaders(upstream.headers);
+  const headers = resolveHeaders(upstream.headers, process.env, secrets);
 
   if (!headers.ok) throw new GatewayError(headers.message);
 

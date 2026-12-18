@@ -27,6 +27,31 @@ export async function httpTools(
   return parsed.data;
 }
 
+/** Best-effort trigger so a running HTTP gateway picks up newly saved credentials immediately. */
+export async function httpReconnect(
+  port: number,
+  token: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/reconnect`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+      redirect: "error",
+      signal: AbortSignal.any([
+        AbortSignal.timeout(2_000),
+        ...(signal === undefined ? [] : [signal]),
+      ]),
+    });
+
+    await response.body?.cancel().catch(() => {});
+
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 /** Read only loopback management data; never follow a credential-bearing redirect. */
 async function readHttpJson(
   port: number,

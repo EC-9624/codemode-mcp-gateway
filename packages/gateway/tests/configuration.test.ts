@@ -1,8 +1,15 @@
 import { describe, expect, test } from "bun:test";
+import { lstat, mkdtemp, readFile, rm, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   Configuration,
   configurationPath,
+  readEditableConfiguration,
+  referencedTemplates,
+  resolveEnvironment,
   resolveHeaders,
+  writeConfiguration,
   type ConfigurationInput,
 } from "codemode-mcp-gateway";
 
@@ -101,8 +108,8 @@ describe("application configuration", () => {
     });
 
     expect(config.sandbox).toEqual({
-      timeoutMs: 5000,
-      totalTimeoutMs: 10000,
+      timeoutMs: 30_000,
+      totalTimeoutMs: 60_000,
       memoryLimitBytes: 256 * 1024 * 1024,
       maxStackSizeBytes: 1024 * 1024,
       maxSourceBytes: 256 * 1024,
@@ -329,5 +336,104 @@ describe("HTTP header templates", () => {
     const result = resolveHeaders({ Authorization: "{env:TOKEN}" }, { TOKEN: "private\r\nvalue" });
 
     expect(result).toEqual({ ok: false, message: 'Invalid HTTP upstream header "Authorization".' });
+  });
+
+  test("expands secret references in headers and local environments without leaking values", () => {
+    const headers = resolveHeaders(
+      { Authorization: "Bearer {secret:api_key}" },
+      {},
+      { api_key: "secret-value" },
+    );
+
+    if (!headers.ok) throw new Error(headers.message);
+
+    expect(headers.headers.get("Authorization")).toBe("Bearer secret-value");
+
+    const env = resolveEnvironment(
+      { TOKEN: "{secret:github_token}", MODE: "{env:APP_MODE}" },
+      { APP_MODE: "read" },
+      { github_token: "ghp_example" },
+    );
+
+    if (!env.ok) throw new Error(env.message);
+
+    expect(env.environment).toEqual({ TOKEN: "ghp_example", MODE: "read" });
+
+    expect(resolveEnvironment({ TOKEN: "{secret:missing_key}" }, {}, {})).toEqual({
+      ok: false,
+      message:
+        'Missing stored secret missing_key for upstream environment variable "TOKEN". Run gw auth set missing_key.',
+    });
+  });
+
+  test("supports optional $schema and pre-registered OAuth client configuration", () => {
+    const config = Configuration.parse({
+      $schema: "https://example.com/gw.schema.json",
+      mcp: {
+        servers: {
+          corp: {
+            type: "remote",
+            url: "https://mcp.example.com/mcp",
+            oauth: {
+              clientId: "client-123",
+              clientSecret: "{secret:corp_secret}",
+              scope: "read",
+            },
+          },
+        },
+      },
+    });
+
+    expect(config.$schema).toBe("https://example.com/gw.schema.json");
+    const corp = config.mcp.servers.corp;
+    if (corp === undefined) throw new Error("Expected corp server.");
+
+    expect(referencedTemplates(corp)).toEqual({
+      env: [],
+      secrets: ["corp_secret"],
+    });
+    expect(
+      Configuration.safeParse({
+        mcp: {
+          servers: {
+            bad: {
+              type: "remote",
+              url: "https://mcp.example.com/mcp",
+              oauth: { clientSecret: "{secret:only_secret}" },
+            },
+          },
+        },
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("dotfile configuration persistence", () => {
+  test("preserves symlinks and sparse JSON shape when writing config", async () => {
+    const root = await mkdtemp(join(tmpdir(), "cmg-dotfiles-"));
+    await using cleanup = new AsyncDisposableStack();
+    cleanup.defer(() => rm(root, { recursive: true, force: true }));
+
+    const dotfilesFile = join(root, "dotfiles-config.json");
+    const linkedPath = join(root, "config.json");
+
+    await writeConfiguration(dotfilesFile, {
+      $schema: "https://example.com/schema.json",
+      mcp: { servers: {} },
+    });
+    await symlink(dotfilesFile, linkedPath);
+
+    const editable = await readEditableConfiguration(linkedPath);
+    if (editable === undefined) throw new Error("Expected editable configuration.");
+
+    editable.mcp.servers.notes = { type: "remote", url: "https://mcp.example.com/mcp" };
+    await writeConfiguration(linkedPath, editable);
+
+    expect((await lstat(linkedPath)).isSymbolicLink()).toBe(true);
+    const written: unknown = JSON.parse(await readFile(dotfilesFile, "utf8"));
+    expect(written).toEqual({
+      $schema: "https://example.com/schema.json",
+      mcp: { servers: { notes: { type: "remote", url: "https://mcp.example.com/mcp" } } },
+    });
   });
 });

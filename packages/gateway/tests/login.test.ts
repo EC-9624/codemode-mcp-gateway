@@ -767,7 +767,7 @@ describe("login", () => {
       error: {
         kind: "unsupported",
         message:
-          "This OAuth server does not support dynamic registration. Pre-registered clients and client metadata documents are not implemented yet.",
+          "This OAuth server does not support dynamic registration. Configure oauth.clientId (and optional oauth.clientSecret) in config.json.",
       },
     });
     expect(presented).toBe(false);
