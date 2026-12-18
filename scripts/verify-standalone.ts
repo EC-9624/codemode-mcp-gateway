@@ -31,19 +31,19 @@ const manifest = z
 
 deepEqual(await run(["--version"]), { code: 0, stdout: `gw ${manifest.version}\n`, stderr: "" });
 equal((await run(["--help"])).code, 0);
-const prepared = await run(["setup"]);
+const prepared = await run(["init"]);
 equal(prepared.code, 0);
 equal(prepared.stderr, "");
-ok(prepared.stdout.includes("Configuration is not ready"));
+ok(prepared.stdout.includes("Created configuration"));
 const tokenFile = join(environment.XDG_STATE_HOME, "codemode-mcp-gateway/token");
 equal(await Bun.file(tokenFile).exists(), false);
-equal((await run(["setup", "--transport", "http"])).code, 0);
+equal((await run(["init", "--transport", "http"])).code, 0);
 const token = (await Bun.file(tokenFile).text()).trim();
 ok(/^[a-f0-9]{64}$/.test(token));
 equal((await stat(tokenFile)).mode & 0o777, 0o600);
 ok(!prepared.stdout.includes(token));
-deepEqual(await run(["token", "show"]), { code: 0, stdout: token + "\n", stderr: "" });
-equal((await run(["setup", "--transport", "http"])).code, 0);
+deepEqual(await run(["auth", "token"]), { code: 0, stdout: token + "\n", stderr: "" });
+equal((await run(["init", "--transport", "http"])).code, 0);
 equal((await Bun.file(tokenFile).text()).trim(), token);
 
 const started = Promise.withResolvers<void>();

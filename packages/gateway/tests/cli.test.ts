@@ -11,8 +11,8 @@ const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 
 describe("gw executable", () => {
   test.each([
-    { name: "config check", args: ["config", "check", "--json"], signal: "SIGINT", code: 130 },
-    { name: "config check", args: ["config", "check", "--json"], signal: "SIGTERM", code: 143 },
+    { name: "doctor", args: ["doctor", "--json"], signal: "SIGINT", code: 130 },
+    { name: "doctor", args: ["doctor", "--json"], signal: "SIGTERM", code: 143 },
     { name: "stdio serving", args: ["serve", "--transport", "stdio"], signal: "SIGINT", code: 130 },
     { name: "default HTTP serving", args: ["serve"], signal: "SIGTERM", code: 143 },
   ] as const)(
@@ -51,21 +51,21 @@ describe("gw executable", () => {
     { name: "positional configuration", args: ["unused.json"], message: "Unknown command" },
     { name: "unknown command", args: ["unknown"], message: "Unknown command" },
     {
-      name: "extra configuration path",
-      args: ["config", "check", "one.json", "--config", "two.json"],
-      message: "Unexpected arguments",
+      name: "extra doctor server",
+      args: ["doctor", "one", "two"],
+      message: "Unexpected argument",
     },
     {
       name: "JSON protocol pollution",
       args: ["serve", "--json"],
-      message: "Option --json is not supported for gw serve",
+      message: "serve does not accept --json",
     },
     { name: "unknown option", args: ["--unknown"], message: "Unknown option" },
     { name: "removed service command", args: ["service"], message: "Unknown command" },
-    { name: "removed doctor command", args: ["doctor"], message: "Unknown command" },
-    { name: "removed top-level check", args: ["check"], message: "Unknown command" },
-    { name: "removed top-level login", args: ["login"], message: "Unknown command" },
-    { name: "removed top-level logout", args: ["logout"], message: "Unknown command" },
+    { name: "removed setup command", args: ["setup"], message: "Unknown command" },
+    { name: "removed config command", args: ["config"], message: "Unknown command" },
+    { name: "removed probe command", args: ["probe"], message: "Unknown command" },
+    { name: "removed token command", args: ["token"], message: "Unknown command" },
     { name: "removed stdio flag", args: ["serve", "--stdio"], message: "Unknown option" },
     {
       name: "removed server flag",
@@ -73,93 +73,92 @@ describe("gw executable", () => {
       message: "Unknown option",
     },
     {
-      name: "token configuration",
-      args: ["token", "show", "--config", "unused.json"],
-      message: "Option --config is not supported",
+      name: "auth token configuration",
+      args: ["auth", "token", "--config", "unused.json"],
+      message: "auth token does not accept --config",
     },
     {
       name: "login JSON",
       args: ["auth", "login", "--json"],
-      message: "Option --json is not supported",
+      message: "auth login does not accept --json",
     },
     {
-      name: "probe transport",
-      args: ["probe", "--transport", "stdio"],
-      message: "Option --transport is not supported",
+      name: "status transport",
+      args: ["status", "--transport", "stdio"],
+      message: "status does not accept --transport",
     },
     {
       name: "tools transport",
-      args: ["tools", "list", "--transport", "stdio"],
-      message: "Option --transport is not supported for gw tools list",
+      args: ["tools", "--transport", "stdio"],
+      message: "tools does not accept --transport",
     },
     {
       name: "extra tools server",
-      args: ["tools", "list", "notion", "jira"],
-      message: "Unexpected arguments for gw tools list",
+      args: ["tools", "notion", "jira"],
+      message: "Unexpected argument",
     },
     {
       name: "blank tools server",
-      args: ["tools", "list", " "],
+      args: ["tools", " "],
       message: "Server must be a non-empty name",
     },
     {
       name: "negative tools offset",
-      args: ["tools", "list", "notes", "--offset=-1"],
-      message: "--offset must be a non-negative safe integer",
+      args: ["tools", "notes", "--offset=-1"],
+      message: "--offset must be a non-negative integer",
     },
     {
       name: "fractional tools offset",
-      args: ["tools", "list", "notes", "--offset", "1.5"],
-      message: "--offset must be a non-negative safe integer",
+      args: ["tools", "notes", "--offset", "1.5"],
+      message: "--offset must be a non-negative integer",
     },
     {
       name: "unsafe tools offset",
-      args: ["tools", "list", "notes", "--offset", "9007199254740992"],
-      message: "--offset must be a non-negative safe integer",
+      args: ["tools", "notes", "--offset", "9007199254740992"],
+      message: "--offset must be a non-negative integer",
     },
     {
       name: "all tools with an offset",
-      args: ["tools", "list", "notes", "--all", "--offset", "0"],
-      message: "--all and --offset cannot be combined",
+      args: ["tools", "notes", "--all", "--offset", "0"],
+      message: "Do not combine --all with --offset",
     },
     {
       name: "JSON tools with an offset",
-      args: ["tools", "list", "notes", "--json", "--offset", "0"],
-      message: "--json returns the complete tool list",
+      args: ["tools", "notes", "--json", "--offset", "0"],
+      message: "Do not combine --json with --all or --offset",
     },
     {
       name: "JSON tools with all",
-      args: ["tools", "list", "--json", "--all"],
-      message: "--json returns the complete tool list",
+      args: ["tools", "--json", "--all"],
+      message: "Do not combine --json with --all or --offset",
     },
     {
       name: "pagination on status",
       args: ["status", "--offset", "20"],
-      message: "Option --offset is not supported for gw status",
+      message: "status does not accept --offset",
     },
     {
       name: "blank configuration",
-      args: ["config", "check", "--config", " "],
-      message: "--config must be a non-empty path",
+      args: ["doctor", "--config", " "],
+      message: "--config requires a non-empty file path",
     },
-    { name: "blank server", args: ["probe", " "], message: "Server must be a non-empty name" },
+    {
+      name: "blank server",
+      args: ["status", "--probe", " "],
+      message: "Server must be a non-empty name",
+    },
     {
       name: "invalid transport",
       args: ["serve", "--transport", "socket"],
-      message: "--transport must be stdio or http",
-    },
-    {
-      name: "duplicate config flags",
-      args: ["serve", "-c", "one.json", "--config", "two.json"],
-      message: "Option --config may only be supplied once",
+      message: "Transport must be http or stdio",
     },
     { name: "missing option value", args: ["serve", "--config"], message: "argument missing" },
     {
       name: "configuration without a command",
       args: ["--config", "unused.json"],
-      message: "Option --config is not supported for gw",
+      message: "Option --config requires a command",
     },
-    { name: "unknown help topic", args: ["help", "unknown"], message: "Unknown command" },
+    { name: "unknown help topic", args: ["help", "unknown"], message: "Unknown help topic" },
   ])("rejects $name with a specific error and usage on stderr", async ({ args, message }) => {
     const result = await runCli(args);
 
@@ -169,47 +168,49 @@ describe("gw executable", () => {
     expect(result.stderr).toContain("Run gw help");
   });
 
-  test("help lists commands beside short descriptions without requiring configuration", async () => {
+  test("help lists redesigned commands beside short descriptions without requiring configuration", async () => {
     const result = await runCli(["--help"]);
     expect(result.code).toBe(0);
     expect(result.stderr).toBe("");
-    expect(result.stdout).toContain("auth login [server]");
-    expect(result.stdout).toMatch(/^  gw tools list \[server\] +List available upstream tools$/m);
-    expect(result.stdout).toMatch(/^  gw serve +Run foreground HTTP MCP \(default\)$/m);
-    expect(result.stdout).toMatch(/^  gw auth login \[server\] +Authorize a named upstream$/m);
-    expect(result.stdout).toContain("Options:");
-    expect(result.stdout).toContain("Getting started:");
-    expect(result.stdout).toContain("Inspection:");
-    expect(result.stdout).toContain("Authentication:");
+    expect(result.stdout).toContain("Getting started & servers:");
+    expect(result.stdout).toContain("Authentication & secrets:");
+    expect(result.stdout).toContain("Clients:");
+    expect(result.stdout).toContain("Runtime & inspection:");
+    expect(result.stdout).toContain("init");
+    expect(result.stdout).toContain("add");
+    expect(result.stdout).toContain("import");
+    expect(result.stdout).toContain("auth login");
+    expect(result.stdout).toContain("connect");
+    expect(result.stdout).toContain("doctor");
+    expect(result.stdout).toContain("tools search");
     expect(result.stdout).not.toContain("--offset");
-    expect(result.stdout).not.toContain("--transport");
-    expect(result.stdout).not.toContain("--json");
   });
 
   test("no arguments shows help instead of starting a gateway", async () => {
     const result = await runCli([]);
 
     expect(result.code).toBe(0);
-    expect(result.stdout).toContain("Usage: gw <command>");
-    expect(result.stdout).toContain("Run gw help <command> for flags and examples.");
+    expect(result.stdout).toContain("gw <command> [options]");
+    expect(result.stdout).toContain("Run gw help <command> for focused examples.");
     expect(result.stderr).toBe("");
   });
 
   test.each([
-    { name: "config group", args: ["config"], usage: "Usage: gw config <command>" },
-    { name: "auth group", args: ["auth"], usage: "Usage: gw auth <command>" },
-    { name: "token group", args: ["token"], usage: "Usage: gw token <command>" },
-    { name: "tools group", args: ["tools"], usage: "Usage: gw tools <command>" },
-    { name: "tools help", args: ["help", "tools", "list"], usage: "Usage: gw tools list [server]" },
+    { name: "tools help", args: ["help", "tools"], usage: "gw tools [server]" },
     {
-      name: "nested help",
-      args: ["help", "auth", "login"],
-      usage: "Usage: gw auth login [server]",
+      name: "tools search help",
+      args: ["help", "tools", "search"],
+      usage: "gw tools search <query>",
     },
     {
-      name: "nested help flag",
-      args: ["config", "check", "--help"],
-      usage: "Usage: gw config check",
+      name: "nested auth login help",
+      args: ["help", "auth", "login"],
+      usage: "gw auth login [server]",
+    },
+    {
+      name: "doctor help flag",
+      args: ["doctor", "--help"],
+      usage: "gw doctor [server]",
     },
   ])("$name shows focused help without requiring configuration", async ({ args, usage }) => {
     const result = await runCli(args, {
@@ -225,34 +226,28 @@ describe("gw executable", () => {
     const result = await runCli(["serve", "-h"]);
 
     expect(result.code).toBe(0);
-    expect(result.stdout).toContain("HTTP MCP (default)");
+    expect(result.stdout).toContain("Defaults to foreground HTTP");
     expect(result.stdout).toContain("--transport stdio");
-    expect(result.stdout).toContain("stdout is exclusively MCP traffic");
+    expect(result.stdout).toContain("stdout is exclusively MCP");
     expect(result.stdout).not.toContain("--json");
     expect(result.stdout).toContain("Examples:");
-    expect(result.stdout).toContain("Stdio needs no gateway HTTP token");
   });
 
-  test("auth group help lists only its commands with short descriptions", async () => {
+  test("auth help documents subcommands and examples", async () => {
     const result = await runCli(["auth", "--help"]);
 
     expect(result.code).toBe(0);
     expect(result.stderr).toBe("");
-    expect(result.stdout).toMatch(/^  gw auth login \[server\] +Authorize a named upstream$/m);
-    expect(result.stdout).toMatch(
-      /^  gw auth logout \[server\] +Remove local upstream credentials$/m,
-    );
-    expect(result.stdout).not.toContain("gw token show");
+    expect(result.stdout).toContain("gw auth login notion");
+    expect(result.stdout).toContain("gw auth set github_token");
   });
 
-  test("focused configuration help retains default-path guidance and examples", async () => {
-    const result = await runCli(["config", "check", "--help"]);
+  test("connect help documents print-only default and --apply", async () => {
+    const result = await runCli(["connect", "--help"]);
 
     expect(result.code).toBe(0);
-    expect(result.stdout).toContain("XDG_CONFIG_HOME");
-    expect(result.stdout).toContain("user-managed");
-    expect(result.stdout).toContain("Examples:");
-    expect(result.stdout).not.toContain("--offset");
+    expect(result.stdout).toContain("--apply");
+    expect(result.stdout).toContain("opencode|claude|codex");
   });
 
   test("unfiltered tools list pages actual qualified tool records rather than upstream statuses", async () => {
@@ -576,10 +571,10 @@ describe("gw executable", () => {
     });
   });
 
-  test("terminal probe identifies its output as a fresh connectivity check", async () => {
+  test("terminal status --probe identifies its output as a fresh connectivity check", async () => {
     await using service = await managementResponse(numberedCatalog(0));
 
-    const result = await service.run(["probe"]);
+    const result = await service.run(["status", "--probe"]);
 
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("Fresh upstream connectivity check\n");
@@ -631,7 +626,8 @@ describe("gw executable", () => {
         "--conditions=development",
         fileURLToPath(new URL("./fixtures/cli-terminal.ts", import.meta.url)),
         "80",
-        "probe",
+        "status",
+        "--probe",
         "--config",
         file.path,
       ],
@@ -666,10 +662,10 @@ describe("gw executable", () => {
     expect(await output).toContain("Fresh upstream connectivity check");
   }, 10000);
 
-  test("config check emits one controlled JSON failure for an unreadable file", async () => {
+  test("doctor emits one controlled JSON failure for an unreadable file", async () => {
     const path = fileURLToPath(new URL("./fixtures/missing-configuration.json", import.meta.url));
 
-    const result = await runCli(["-c", path, "config", "check", "--json"]);
+    const result = await runCli(["-c", path, "doctor", "--json"]);
 
     expect(result.code).toBe(1);
     expect(result.stderr).toBe("");
@@ -719,7 +715,8 @@ describe("gw executable", () => {
         "--conditions=development",
         fileURLToPath(new URL("./fixtures/cli-terminal.ts", import.meta.url)),
         "80",
-        "probe",
+        "status",
+        "--probe",
         "--config",
         file.path,
       ],
@@ -754,7 +751,7 @@ describe("gw executable", () => {
     expect(await diagnostics).toBe("Checking upstream connections…\r\u001b[2K");
   }, 10000);
 
-  test("probe accepts a leading-hyphen server after the option terminator", async () => {
+  test("status --probe accepts a leading-hyphen server after the option terminator", async () => {
     await using file = await configurationDocument({
       mcp: {
         servers: {
@@ -764,7 +761,7 @@ describe("gw executable", () => {
       },
     });
 
-    const result = await runCli(["probe", "-c", file.path, "--json", "--", "-paused"]);
+    const result = await runCli(["status", "--probe", "-c", file.path, "--json", "--", "-paused"]);
 
     expect(result.code).toBe(0);
     expect(result.stderr).toBe("");
@@ -791,7 +788,7 @@ describe("gw executable", () => {
     expect(result.stderr).toContain("Run gw help");
   });
 
-  test("check loads XDG configuration and does not execute configured commands", async () => {
+  test("list loads XDG configuration and does not execute configured commands", async () => {
     await using file = await configurationDocument({});
     const directory = dirname(file.path);
     await Bun.write(
@@ -801,25 +798,25 @@ describe("gw executable", () => {
       }),
     );
 
-    const result = await runProcess([cli, "config", "check", "--json"], {
+    const result = await runProcess([cli, "list", "--json"], {
       XDG_CONFIG_HOME: directory,
     });
 
     expect(result.code).toBe(0);
-    expect(JSON.parse(result.stdout)).toEqual({
+    expect(JSON.parse(result.stdout)).toMatchObject({
       ok: true,
       configuration: join(directory, "codemode-mcp-gateway/config.json"),
-      servers: ["absent"],
+      servers: [{ name: "absent", type: "local" }],
     });
     expect(result.stderr).toBe("");
   });
 
-  test("probe reports a failed connection without leaking private diagnostics", async () => {
+  test("status --probe reports a failed connection without leaking private diagnostics", async () => {
     await using file = await configurationDocument({
       mcp: { servers: { missing: { type: "local", command: ["missing-cmg-private-command"] } } },
     });
 
-    const result = await runCli(["probe", "--config", file.path, "--json"]);
+    const result = await runCli(["status", "--probe", "--config", file.path, "--json"]);
 
     expect(result.code).toBe(1);
     expect(JSON.parse(result.stdout)).toMatchObject({
@@ -829,7 +826,7 @@ describe("gw executable", () => {
     expect(result.stdout + result.stderr).not.toContain("missing-cmg-private-command");
   });
 
-  test("probe rejects an implicit default alias", async () => {
+  test("status --probe rejects an implicit default alias", async () => {
     await using upstream = await oauthFixture();
 
     await using file = await configurationDocument({
@@ -844,7 +841,7 @@ describe("gw executable", () => {
       },
     });
 
-    const result = await runCli(["probe", "default", "--config", file.path, "--json"]);
+    const result = await runCli(["status", "--probe", "default", "--config", file.path, "--json"]);
 
     expect(result.code).toBe(1);
     expect(JSON.parse(result.stdout)).toEqual({
@@ -855,7 +852,7 @@ describe("gw executable", () => {
     expect(result.stderr).toBe("");
   });
 
-  test("probe connects only the explicitly selected named server", async () => {
+  test("status --probe connects only the explicitly selected named server", async () => {
     await using file = await configurationDocument({
       mcp: {
         servers: {
@@ -865,7 +862,7 @@ describe("gw executable", () => {
       },
     });
 
-    const result = await runCli(["probe", "paused", "--config", file.path, "--json"], {
+    const result = await runCli(["status", "--probe", "paused", "--config", file.path, "--json"], {
       environment: { GW_HTTP_TOKEN: undefined },
     });
 
@@ -889,7 +886,7 @@ describe("gw executable", () => {
     });
   });
 
-  test("probe emits one failing JSON result when session cleanup fails", async () => {
+  test("status --probe emits one failing JSON result when session cleanup fails", async () => {
     await using upstream = await oauthFixture({
       mcp: async (request) =>
         request.method === "DELETE"
@@ -909,7 +906,7 @@ describe("gw executable", () => {
       },
     });
 
-    const result = await runCli(["probe", "--config", file.path, "--json"]);
+    const result = await runCli(["status", "--probe", "--config", file.path, "--json"]);
 
     expect(result.code).toBe(1);
     expect(JSON.parse(result.stdout)).toEqual({

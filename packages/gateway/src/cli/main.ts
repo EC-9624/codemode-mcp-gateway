@@ -1,10 +1,8 @@
 import type { CredentialOptions } from "../auth/credentials.ts";
 import { AuthorizationError } from "../auth/result.ts";
-import type { Configuration } from "../config.ts";
 import { GatewayError } from "../errors.ts";
-import type { ServerStatus } from "../server-status.ts";
-import { commandHelp, parseCommand } from "./command.ts";
-import { outputMode, withProgress, wrapText } from "./presentation.ts";
+import { commandHelp, parseCommand, type Command } from "./command.ts";
+import { outputMode, wrapText } from "./presentation.ts";
 
 /** CLI boundaries render only deliberately public errors. */
 export async function main(
@@ -43,156 +41,26 @@ export async function main(
   }
 
   try {
-    if (command.kind === "token") {
-      const { httpToken } = await import("../http/token.ts");
-      const token = await httpToken();
-      if (shutdown.signal.aborted) return interruptionCode(shutdown.signal);
+    const signal = shutdown.signal;
 
-      console.log(token);
+    if (command.kind === "auth-token") {
+      const { runAuthToken } = await import("./auth.ts");
+      const code = await runAuthToken();
 
-      return 0;
+      return signal.aborted ? interruptionCode(signal) : code;
     }
 
-    const { configurationPath, readConfiguration } = await import("../config.ts");
+    if (command.kind === "auth-unset") {
+      const { runAuthUnset } = await import("./auth.ts");
+
+      return await runAuthUnset(command.name, options);
+    }
+
+    const { configurationPath } = await import("../config.ts");
     const path = configurationPath(command.path);
-    if (command.kind === "setup") {
-      const { setup } = await import("./setup.ts");
-      await setup(path, command.transport);
+    const code = await runCommand(command, path, options, signal);
 
-      return shutdown.signal.aborted ? interruptionCode(shutdown.signal) : 0;
-    }
-
-    if (command.kind === "login" || command.kind === "logout") {
-      const { login, logout } = await import("../auth/login.ts");
-
-      const selected = {
-        ...options,
-        ...(command.server === undefined ? {} : { server: command.server }),
-      };
-
-      const result =
-        command.kind === "login"
-          ? await withProgress("Waiting for upstream authorization…", true, () =>
-              login(path, { ...selected, signal: shutdown.signal }),
-            )
-          : await logout(path, selected);
-
-      if (shutdown.signal.aborted) return interruptionCode(shutdown.signal);
-
-      const success =
-        command.kind === "login"
-          ? "Upstream authorization saved."
-          : "Local upstream credentials removed. This does not revoke the upstream grant.";
-
-      if (result.ok) console.log(success);
-      else console.error(result.error.message);
-
-      return result.ok ? 0 : 1;
-    }
-
-    if (command.kind === "check") {
-      const config = await readConfiguration(path);
-      if (shutdown.signal.aborted) return interruptionCode(shutdown.signal);
-
-      const names = Object.keys(config.mcp.servers);
-      if (command.json)
-        console.log(JSON.stringify({ ok: true, configuration: path, servers: names }));
-      else
-        console.log(
-          `Configuration valid: ${path} (${names.length} server${names.length === 1 ? "" : "s"}).`,
-        );
-
-      return 0;
-    }
-
-    if (command.kind === "tools") {
-      const { httpTools } = await import("../http/client.ts");
-      const { httpToken } = await import("../http/token.ts");
-      const config = await readConfiguration(path);
-      const listing = await httpTools(config.service.port, await httpToken(), shutdown.signal);
-      if (shutdown.signal.aborted) return interruptionCode(shutdown.signal);
-
-      const selected = command.output.server;
-      const servers = selectRunningServers(listing.servers, selected);
-
-      const tools = listing.tools.filter(
-        (tool) => selected === undefined || tool.server === selected,
-      );
-
-      if (command.output.kind === "json") console.log(JSON.stringify({ ok: true, tools, servers }));
-      else {
-        const { formatToolList } = await import("./tool-list.ts");
-
-        const rendered = formatToolList(
-          { tools, servers },
-          command.output,
-          outputMode(process.stdout),
-        );
-
-        if (rendered.stdout !== "") console.log(rendered.stdout);
-
-        if (rendered.stderr !== "") console.error(rendered.stderr);
-      }
-
-      return 0;
-    }
-
-    if (command.kind === "probe" || command.kind === "status") {
-      const config = await readConfiguration(path);
-      let remote;
-      if (command.kind === "status") {
-        const { httpStatus } = await import("../http/client.ts");
-        const { httpToken } = await import("../http/token.ts");
-        remote = await httpStatus(config.service.port, await httpToken(), shutdown.signal);
-      }
-
-      const statuses =
-        remote === undefined
-          ? await withProgress("Checking upstream connections…", !command.json, () =>
-              probeServers(config, path, command.server, { ...options, signal: shutdown.signal }),
-            )
-          : selectRunningServers(remote.upstreams, command.server);
-
-      if (shutdown.signal.aborted) return interruptionCode(shutdown.signal);
-
-      const healthy = statuses.every(
-        (status) => status.state === "connected" || status.state === "disabled",
-      );
-
-      if (command.json)
-        console.log(
-          JSON.stringify({
-            ok: command.kind === "status" || healthy,
-            servers: statuses,
-            ...(remote === undefined ? {} : { service: remote.service, sessions: remote.sessions }),
-          }),
-        );
-      else {
-        const { formatStatus } = await import("./status.ts");
-
-        const rendered = formatStatus(
-          statuses,
-          outputMode(process.stdout),
-          remote === undefined
-            ? { kind: "probe" }
-            : { kind: "http", port: config.service.port, status: remote },
-        );
-
-        if (rendered !== "") console.log(rendered);
-      }
-
-      return command.kind === "status" || healthy ? 0 : 1;
-    }
-
-    if (command.transport === "stdio") {
-      const { serve } = await import("../stdio/serve.ts");
-      await serve(path, { ...options, signal: shutdown.signal });
-    } else {
-      const { serveHttp } = await import("../http/serve.ts");
-      await serveHttp(path, { ...options, signal: shutdown.signal });
-    }
-
-    return shutdown.signal.aborted ? interruptionCode(shutdown.signal) : 0;
+    return signal.aborted ? interruptionCode(signal) : code;
   } catch (error) {
     if (shutdown.signal.aborted) return interruptionCode(shutdown.signal);
 
@@ -201,12 +69,7 @@ export async function main(
         ? error.message
         : "Gateway command failed. Private diagnostics were not displayed.";
 
-    if (
-      ((command.kind === "check" || command.kind === "probe" || command.kind === "status") &&
-        command.json) ||
-      (command.kind === "tools" && command.output.kind === "json")
-    )
-      console.log(JSON.stringify({ ok: false, error: { message } }));
+    if (wantsJson(command)) console.log(JSON.stringify({ ok: false, error: { message } }));
     else {
       const mode = outputMode(process.stderr);
       console.error(mode.kind === "terminal" ? wrapText(message, mode.width) : message);
@@ -216,40 +79,107 @@ export async function main(
   }
 }
 
+type RunnableCommand = Exclude<Command, { kind: "help" | "version" | "auth-token" | "auth-unset" }>;
+
+async function runCommand(
+  command: RunnableCommand,
+  path: string,
+  options: CredentialOptions,
+  signal: AbortSignal,
+): Promise<number> {
+  switch (command.kind) {
+    case "init": {
+      const { runInit } = await import("./connect.ts");
+
+      return await runInit(path, command, { ...options, signal });
+    }
+
+    case "add":
+    case "remove":
+    case "list":
+    case "import": {
+      const { runAdd, runRemove, runList, runImport } = await import("./servers.ts");
+
+      if (command.kind === "add") return await runAdd(path, command, { ...options, signal });
+
+      if (command.kind === "remove") return await runRemove(path, command.name);
+
+      if (command.kind === "list") return await runList(path, command.json);
+
+      return await runImport(path, command, { ...options, signal });
+    }
+
+    case "auth-status":
+    case "auth-login":
+    case "auth-logout":
+    case "auth-set": {
+      const { runAuthStatus, runAuthLogin, runAuthLogout, runAuthSet } = await import("./auth.ts");
+
+      if (command.kind === "auth-status") return await runAuthStatus(path, command.json, options);
+
+      if (command.kind === "auth-login") {
+        return await runAuthLogin(path, command, { ...options, signal });
+      }
+
+      if (command.kind === "auth-logout") {
+        return await runAuthLogout(path, command, options);
+      }
+
+      return await runAuthSet(path, command.name, { ...options, signal });
+    }
+
+    case "connect": {
+      const { runConnect } = await import("./connect.ts");
+
+      return await runConnect(path, command, signal);
+    }
+
+    case "status":
+    case "tools":
+    case "tools-search":
+    case "doctor": {
+      const { runStatus, runTools, runToolsSearch, runDoctor } = await import("./inspect.ts");
+
+      if (command.kind === "status") return await runStatus(path, command, { ...options, signal });
+
+      if (command.kind === "tools") return await runTools(path, command, { ...options, signal });
+
+      if (command.kind === "tools-search") {
+        return await runToolsSearch(path, command, { ...options, signal });
+      }
+
+      return await runDoctor(path, command, { ...options, signal });
+    }
+
+    case "serve": {
+      if (command.transport === "stdio") {
+        const { serve } = await import("../stdio/serve.ts");
+        await serve(path, { ...options, signal });
+      } else {
+        const { serveHttp } = await import("../http/serve.ts");
+        await serveHttp(path, { ...options, signal });
+      }
+
+      return 0;
+    }
+  }
+}
+
+function wantsJson(command: Command): boolean {
+  switch (command.kind) {
+    case "tools":
+      return command.output.kind === "json";
+    case "list":
+    case "auth-status":
+    case "status":
+    case "tools-search":
+    case "doctor":
+      return command.json;
+    default:
+      return false;
+  }
+}
+
 function interruptionCode(signal: AbortSignal): number {
   return signal.reason === "SIGTERM" ? 143 : 130;
-}
-
-async function probeServers(
-  config: Configuration,
-  path: string,
-  server: string | undefined,
-  options: CredentialOptions & { signal: AbortSignal },
-): Promise<ServerStatus[]> {
-  const { dirname } = await import("node:path");
-  const { configuredServer } = await import("../config.ts");
-  const { Gateway } = await import("../gateway.ts");
-
-  const selected: Configuration =
-    server === undefined
-      ? config
-      : {
-          service: config.service,
-          sandbox: config.sandbox,
-          mcp: { servers: { [server]: configuredServer(config, server) } },
-        };
-
-  await using gateway = new Gateway(selected, dirname(path), options);
-
-  await gateway.start();
-
-  return gateway.status();
-}
-
-function selectRunningServers(statuses: ServerStatus[], name: string | undefined): ServerStatus[] {
-  const selected = statuses.filter((status) => name === undefined || status.name === name);
-  if (name !== undefined && selected.length === 0)
-    throw new GatewayError(`Unknown server ${JSON.stringify(name)} in the running gateway.`);
-
-  return selected;
 }

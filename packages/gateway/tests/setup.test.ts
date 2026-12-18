@@ -9,29 +9,28 @@ import { runSubprocess } from "./support/subprocess.ts";
 const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 const token = "synthetic-setup-persistent-token-0123456789";
 
-test("default setup creates only a private configuration with a focused HTTP preparation next step", async () => {
+test("default init creates only a private configuration with clear next steps", async () => {
   await using files = await fixture();
 
-  const result = await files.run(["setup"]);
+  const result = await files.run(["init"]);
 
   expect(result.code).toBe(0);
   expect(result.stderr).toBe("");
-  expect(result.stdout).toContain("Next: gw setup --transport http --config");
-  expect(result.stdout).toContain("gw config check --config");
-  expect(result.stdout).not.toContain("gw serve --transport stdio");
-  expect(result.stdout).not.toContain("Client endpoint:");
+  expect(result.stdout).toContain("Created configuration:");
+  expect(result.stdout).toContain("gw add <name> <url>");
+  expect(result.stdout).toContain("gw connect opencode");
   expect(await Bun.file(files.config).json()).toEqual({ mcp: { servers: {} } });
   expect((await lstat(files.config)).mode & 0o777).toBe(0o600);
   expect(await Bun.file(files.token).exists()).toBe(false);
   expect(await readdir(files.directory)).not.toContain("state");
 });
 
-test("stdio setup ignores invalid HTTP settings without reading or replacing the saved token", async () => {
+test("stdio init ignores invalid HTTP settings without reading or replacing the saved token", async () => {
   await using files = await fixture();
   await files.saveToken("invalid-file-token");
   const original = await lstat(files.token);
 
-  const result = await files.runProcess(["setup", "--transport", "stdio"], {
+  const result = await files.runProcess(["init", "--transport", "stdio"], {
     GW_HTTP_TOKEN: "invalid-environment-token",
     XDG_STATE_HOME: "relative-state",
   });
@@ -39,28 +38,25 @@ test("stdio setup ignores invalid HTTP settings without reading or replacing the
   expect(result.code).toBe(0);
   expect(result.stderr).toBe("");
   expect(result.stdout).not.toContain("invalid-file-token");
-  expect(result.stdout).toContain("Client command: gw serve --transport stdio --config");
-  expect(result.stdout).not.toContain("gw setup --transport http");
   expect(result.stdout).not.toContain("invalid-environment-token");
   expect(await Bun.file(files.token).text()).toBe("invalid-file-token\n");
   expect((await lstat(files.token)).ino).toBe(original.ino);
 });
 
-test("explicit HTTP setup creates private gateway files without configuring MCP clients or claiming readiness", async () => {
+test("explicit HTTP init creates private gateway files without configuring MCP clients", async () => {
   await using files = await fixture();
   const codex = join(files.directory, ".codex/config.toml");
   const claude = join(files.directory, ".claude.json");
   await Bun.write(codex, "user-owned TOML\n");
   await Bun.write(claude, "user-owned JSON\n");
 
-  const result = await files.runProcess(["setup", "--transport", "http"]);
+  const result = await files.runProcess(["init", "--transport", "http"]);
   const saved = (await Bun.file(files.token).text()).trim();
 
   expect(result.code).toBe(0);
   expect(result.stderr).toBe("");
-  expect(result.stdout).toContain("Created starter configuration");
-  expect(result.stdout).toContain("Configuration is not ready");
-  expect(result.stdout).toContain("No process was started");
+  expect(result.stdout).toContain("Created configuration:");
+  expect(result.stdout).toContain("Created private HTTP token:");
   expect(result.stdout).not.toContain(saved);
   expect(saved).toMatch(/^[a-f0-9]{64}$/);
   expect(await Bun.file(files.config).json()).toEqual({ mcp: { servers: {} } });
@@ -77,7 +73,7 @@ test("explicit HTTP setup creates private gateway files without configuring MCP 
   ).toBe(false);
 });
 
-test("repeated HTTP setup preserves the existing configuration and token without connecting upstreams", async () => {
+test("repeated HTTP init preserves the existing configuration and token without connecting upstreams", async () => {
   await using files = await fixture();
 
   const config =
@@ -87,24 +83,23 @@ test("repeated HTTP setup preserves the existing configuration and token without
   await files.saveToken(token);
   const original = await lstat(files.token);
 
-  const result = await files.run(["setup", "--transport", "http"]);
+  const result = await files.run(["init", "--transport", "http"]);
 
   expect(result.code).toBe(0);
-  expect(result.stdout).toContain("Kept existing configuration");
-  expect(result.stdout).toContain("Kept private HTTP token");
-  expect(result.stdout).toContain("Client endpoint: http://127.0.0.1:4123/mcp");
-  expect(result.stdout).toContain("upstream connectivity and authorization have not been checked");
+  expect(result.stdout).toContain("Kept configuration:");
+  expect(result.stdout).toContain("Kept private HTTP token:");
+  expect(result.stdout).toContain("Configured servers: 1");
   expect(result.stdout + result.stderr).not.toContain(token);
   expect(await Bun.file(files.config).text()).toBe(config);
   expect(await Bun.file(files.token).text()).toBe(token + "\n");
   expect((await lstat(files.token)).ino).toBe(original.ino);
 });
 
-test("setup preserves malformed user configuration instead of replacing it", async () => {
+test("init preserves malformed user configuration instead of replacing it", async () => {
   await using files = await fixture();
   await Bun.write(files.config, "user-owned malformed JSON\n");
 
-  const result = await files.run(["setup"]);
+  const result = await files.run(["init"]);
 
   expect(result.code).toBe(0);
   expect(result.stdout).toContain("Configuration is not ready");
@@ -112,29 +107,29 @@ test("setup preserves malformed user configuration instead of replacing it", asy
   expect(await Bun.file(files.config).text()).toBe("user-owned malformed JSON\n");
 });
 
-test("setup preserves an existing symlinked user configuration", async () => {
+test("init preserves an existing symlinked user configuration", async () => {
   await using files = await fixture();
   const target = join(files.directory, "dotfiles-config.json");
   await Bun.write(target, "user-owned config\n");
   await mkdir(join(files.directory, "config/codemode-mcp-gateway"), { recursive: true });
   await symlink(target, files.config);
 
-  const result = await files.run(["setup"]);
+  const result = await files.run(["init"]);
 
   expect(result.code).toBe(0);
   expect((await lstat(files.config)).isSymbolicLink()).toBe(true);
   expect(await Bun.file(target).text()).toBe("user-owned config\n");
 });
 
-test("concurrent HTTP setup keeps one complete persistent token", async () => {
+test("concurrent HTTP init keeps one complete persistent token", async () => {
   await using files = await fixture();
 
   const results = await Promise.all([
-    files.runProcess(["setup", "--transport", "http"]),
-    files.runProcess(["setup", "--transport", "http"]),
+    files.runProcess(["init", "--transport", "http"]),
+    files.runProcess(["init", "--transport", "http"]),
   ]);
 
-  const shown = await files.runProcess(["token", "show"]);
+  const shown = await files.runProcess(["auth", "token"]);
 
   expect(results.map((result) => result.code)).toEqual([0, 0]);
   expect(shown.code).toBe(0);
@@ -143,21 +138,21 @@ test("concurrent HTTP setup keeps one complete persistent token", async () => {
   expect(await readdir(files.state)).toEqual(["token"]);
 });
 
-test("token show explicitly reveals a stored credential without needing configuration", async () => {
+test("auth token explicitly reveals a stored credential without needing configuration", async () => {
   await using files = await fixture();
   await files.saveToken(token);
 
-  const result = await files.run(["token", "show"]);
+  const result = await files.run(["auth", "token"]);
 
   expect(result).toEqual({ code: 0, stdout: token + "\n", stderr: "" });
   expect(await Bun.file(files.config).exists()).toBe(false);
 });
 
-test("environment-managed setup does not create a second credential", async () => {
+test("environment-managed init does not create a second credential", async () => {
   await using files = await fixture();
 
-  const result = await files.runProcess(["setup", "--transport", "http"], { GW_HTTP_TOKEN: token });
-  const shown = await files.runProcess(["token", "show"], { GW_HTTP_TOKEN: token });
+  const result = await files.runProcess(["init", "--transport", "http"], { GW_HTTP_TOKEN: token });
+  const shown = await files.runProcess(["auth", "token"], { GW_HTTP_TOKEN: token });
 
   expect(result.code).toBe(0);
   expect(result.stdout).toContain("using GW_HTTP_TOKEN (not saved)");
@@ -170,7 +165,7 @@ test("a valid environment override ignores an unusable stored token", async () =
   await using files = await fixture();
   await files.saveToken("invalid-file-token");
 
-  const result = await files.run(["token", "show"], { GW_HTTP_TOKEN: token });
+  const result = await files.run(["auth", "token"], { GW_HTTP_TOKEN: token });
 
   expect(result).toEqual({ code: 0, stdout: token + "\n", stderr: "" });
   expect(await Bun.file(files.token).text()).toBe("invalid-file-token\n");
@@ -187,7 +182,7 @@ test.each([
     await using files = await fixture();
     await files.saveToken(token);
 
-    const result = await files.run(["setup", "--transport", "http"], { GW_HTTP_TOKEN: value });
+    const result = await files.run(["init", "--transport", "http"], { GW_HTTP_TOKEN: value });
 
     expect(result.code).toBe(1);
     expect(result.stdout).toBe("");
@@ -202,11 +197,11 @@ test.each([
 test.each([
   { name: "invalid", contents: "private-invalid-token" },
   { name: "oversized", contents: "x".repeat(259) },
-])("HTTP setup refuses an $name saved credential without replacing it", async ({ contents }) => {
+])("HTTP init refuses an $name saved credential without replacing it", async ({ contents }) => {
   await using files = await fixture();
   await files.saveToken(contents);
 
-  const result = await files.run(["setup", "--transport", "http"]);
+  const result = await files.run(["init", "--transport", "http"]);
 
   expect(result.code).toBe(1);
   expect(result.stdout).toBe("");
@@ -217,14 +212,14 @@ test.each([
   expect(await Bun.file(files.config).exists()).toBe(false);
 });
 
-test("HTTP setup refuses a symlinked token file without touching its target", async () => {
+test("HTTP init refuses a symlinked token file without touching its target", async () => {
   await using files = await fixture();
   const target = join(files.directory, "private-token");
   await Bun.write(target, token + "\n");
   await mkdir(files.state, { recursive: true, mode: 0o700 });
   await symlink(target, files.token);
 
-  const result = await files.runProcess(["setup", "--transport", "http"]);
+  const result = await files.runProcess(["init", "--transport", "http"]);
 
   expect(result.code).toBe(1);
   expect(result.stderr).toContain("non-symlinked private file");
@@ -237,13 +232,13 @@ test.each([
   { name: "directory", suffix: "", mode: 0o755, message: "mode 0700" },
   { name: "file", suffix: "/token", mode: 0o644, message: "mode 0600" },
 ])(
-  "HTTP setup refuses a nonprivate token $name without fixing permissions silently",
+  "HTTP init refuses a nonprivate token $name without fixing permissions silently",
   async ({ suffix, mode, message }) => {
     await using files = await fixture();
     await files.saveToken(token);
     await chmod(files.state + suffix, mode);
 
-    const result = await files.runProcess(["setup", "--transport", "http"]);
+    const result = await files.runProcess(["init", "--transport", "http"]);
 
     expect(result.code).toBe(1);
     expect(result.stderr).toContain(message);
@@ -253,36 +248,36 @@ test.each([
   },
 );
 
-test("HTTP setup refuses a symlinked token directory without writing into it", async () => {
+test("HTTP init refuses a symlinked token directory without writing into it", async () => {
   await using files = await fixture();
   const target = join(files.directory, "private-state");
   await mkdir(target, { mode: 0o700 });
   await mkdir(join(files.directory, "state"));
   await symlink(target, files.state);
 
-  const result = await files.runProcess(["setup", "--transport", "http"]);
+  const result = await files.runProcess(["init", "--transport", "http"]);
 
   expect(result.code).toBe(1);
   expect(result.stderr).toContain("not symlinked");
   expect(await readdir(target)).toEqual([]);
 });
 
-test("setup honors an explicit configuration path without changing its default", async () => {
+test("init honors an explicit configuration path without changing its default", async () => {
   await using files = await fixture();
   const config = join(files.directory, "custom/config.json");
 
-  const result = await files.run(["setup", "--config", config]);
+  const result = await files.run(["init", "--config", config]);
 
   expect(result.code).toBe(0);
   expect(await Bun.file(config).json()).toEqual({ mcp: { servers: {} } });
   expect(await Bun.file(files.config).exists()).toBe(false);
 });
 
-test("setup refuses a directory at the configuration path without replacing it", async () => {
+test("init refuses a directory at the configuration path without replacing it", async () => {
   await using files = await fixture();
   await mkdir(files.config, { recursive: true });
 
-  const result = await files.run(["setup"]);
+  const result = await files.run(["init"]);
 
   expect(result.code).toBe(1);
   expect(result.stdout).toBe("");
@@ -290,12 +285,12 @@ test("setup refuses a directory at the configuration path without replacing it",
   expect((await lstat(files.config)).isDirectory()).toBe(true);
 });
 
-test("HTTP setup refuses a directory at --config without creating a token file", async () => {
+test("HTTP init refuses a directory at --config without creating a token file", async () => {
   await using files = await fixture();
   const obstructed = join(files.directory, "obstructed-config");
   await mkdir(obstructed, { recursive: true });
 
-  const result = await files.run(["setup", "--transport", "http", "--config", obstructed]);
+  const result = await files.run(["init", "--transport", "http", "--config", obstructed]);
 
   expect(result.code).toBe(1);
   expect(result.stdout).toBe("");
@@ -305,12 +300,12 @@ test("HTTP setup refuses a directory at --config without creating a token file",
   expect(await readdir(files.directory)).not.toContain("state");
 });
 
-test("setup reports an obstructed configuration directory without claiming success", async () => {
+test("init reports an obstructed configuration directory without claiming success", async () => {
   await using files = await fixture();
   const parent = join(files.directory, "config/codemode-mcp-gateway");
   await Bun.write(parent, "user-owned file\n");
 
-  const result = await files.run(["setup"]);
+  const result = await files.run(["init"]);
 
   expect(result).toEqual({
     code: 1,
@@ -320,10 +315,10 @@ test("setup reports an obstructed configuration directory without claiming succe
   expect(await Bun.file(parent).text()).toBe("user-owned file\n");
 });
 
-test("HTTP setup rejects a relative state home without creating files", async () => {
+test("HTTP init rejects a relative state home without creating files", async () => {
   await using files = await fixture();
 
-  const result = await files.run(["setup", "--transport", "http"], {
+  const result = await files.run(["init", "--transport", "http"], {
     XDG_STATE_HOME: "relative-state",
   });
 
@@ -336,15 +331,15 @@ test("HTTP setup rejects a relative state home without creating files", async ()
   expect(await Bun.file(files.token).exists()).toBe(false);
 });
 
-test("reading a missing token explains setup without creating any state", async () => {
+test("reading a missing token explains init without creating any state", async () => {
   await using files = await fixture();
 
-  const result = await files.run(["token", "show"]);
+  const result = await files.run(["auth", "token"]);
 
   expect(result).toEqual({
     code: 1,
     stdout: "",
-    stderr: "No HTTP token is configured. Run gw setup --transport http or set GW_HTTP_TOKEN.\n",
+    stderr: "No HTTP token is configured. Run gw init --transport http or set GW_HTTP_TOKEN.\n",
   });
   expect(await Bun.file(files.token).exists()).toBe(false);
 });

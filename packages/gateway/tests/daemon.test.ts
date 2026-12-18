@@ -194,7 +194,7 @@ test.each([
   {
     name: "a missing",
     value: undefined,
-    message: "No HTTP token is configured. Run gw setup --transport http or set GW_HTTP_TOKEN.\n",
+    message: "No HTTP token is configured. Run gw init --transport http or set GW_HTTP_TOKEN.\n",
   },
   {
     name: "an invalid",

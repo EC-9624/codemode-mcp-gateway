@@ -24,7 +24,7 @@ export async function httpToken(): Promise<string> {
   if (saved !== undefined) return saved;
 
   throw new GatewayError(
-    "No HTTP token is configured. Run gw setup --transport http or set GW_HTTP_TOKEN.",
+    "No HTTP token is configured. Run gw init --transport http or set GW_HTTP_TOKEN.",
   );
 }
 
@@ -76,7 +76,7 @@ export async function prepareHttpToken(): Promise<
 
   if ((await readToken(path)) === undefined)
     throw new GatewayError(
-      "The HTTP token disappeared during setup. Run gw setup --transport http again.",
+      "The HTTP token disappeared during setup. Run gw init --transport http again.",
     );
 
   return { source: "file", path, created };

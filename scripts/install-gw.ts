@@ -67,7 +67,7 @@ async function install(): Promise<void> {
   if (!(process.env.PATH ?? "").split(delimiter).includes(directory))
     console.log(`${directory} is not on PATH. Add it yourself; no shell files were edited.`);
 
-  console.log("Next: run gw setup. If needed, invoke gw by the installed absolute path.");
+  console.log("Next: run gw init. If needed, invoke gw by the installed absolute path.");
 }
 
 async function existing(path: string): Promise<boolean> {

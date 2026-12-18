@@ -64,6 +64,20 @@ export function table(
     .join("\n");
 }
 
+export function printTable(
+  headers: readonly string[],
+  rows: readonly (readonly string[])[],
+  mode: OutputMode = outputMode(process.stdout),
+): void {
+  if (mode.kind === "pipe") {
+    console.log(tabularRecords(rows));
+
+    return;
+  }
+
+  console.log(table(headers, rows, mode.width));
+}
+
 export function formatServers(servers: readonly ServerStatus[], mode: OutputMode): string {
   if (mode.kind === "pipe")
     return tabularRecords(

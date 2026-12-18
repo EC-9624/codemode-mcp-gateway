@@ -33,7 +33,7 @@ test("local installation builds from its checkout and installs only an executabl
   expect(await Bun.file(join(files.root, "build-cwd")).text()).toBe(files.root);
   expect(await readdir(files.bin)).toEqual(["gw"]);
   expect(result.stdout).toContain(`Installed gw: ${files.target}`);
-  expect(result.stdout).toContain("Next: run gw setup");
+  expect(result.stdout).toContain("Next: run gw init");
   expect(result.stdout).toContain("is not on PATH");
   expect(await Bun.file(config).text()).toBe("user-owned configuration\n");
   expect(await Bun.file(token).text()).toBe("user-owned credential\n");
