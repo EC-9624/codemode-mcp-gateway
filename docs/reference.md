@@ -864,8 +864,8 @@ import { createCodemodeServer, createMcpCatalog } from "@codemode-mcp-gateway/mc
 const catalog = await createMcpCatalog(client);
 const sandbox = new CodeExecutor({
   tools: catalog.tools,
-  timeoutMs: 5_000,
-  totalTimeoutMs: 10_000,
+  timeoutMs: 30_000,
+  totalTimeoutMs: 60_000,
 });
 const server = createCodemodeServer({
   execute: (code, options) => sandbox.execute(code, options),
@@ -955,28 +955,36 @@ requests session deletion when a session ID exists, then closes the transport.
 The DELETE request is bounded at 5 seconds, and an upstream that declines session
 termination with HTTP 405 is handled by the SDK.
 
-`gw setup` prepares configuration only. `gw serve` defaults to authenticated loopback
+`gw init` prepares configuration (guided on a TTY, non-interactive when piped) and
+creates a private HTTP token with `--transport http` or when HTTP is chosen
+interactively. `gw add`, `gw remove`,
+`gw list`, and `gw import` manage server definitions; `gw import` reads existing
+OpenCode, Claude Code, or Codex configs and extracts literal secrets into `{secret:NAME}`
+storage. `gw connect <opencode|claude|codex>` prints stdio client configuration by
+default and merges with `--apply` (confirmation or `--yes`, preserving symlinks);
+`--transport http` renders the HTTP entry. `gw serve` defaults to authenticated loopback
 Streamable HTTP MCP; `--transport http` selects it explicitly. `--transport stdio`
 instead creates a client-owned gateway with independent connections and no HTTP token.
 For HTTP, one daemon owns
 the gateway; its independent MCP sessions share that gateway's executor and upstreams.
-Native Codex/Claude clients use the `/mcp` URL directly, without a bridge. A client
+Native OpenCode/Claude/Codex clients use the `/mcp` URL directly, without a bridge. A client
 DELETE retires only its own session; open HTTP requests/event streams retain the
 session, and disconnected sessions receive a 60-second grace. Closing clients does
-not stop the HTTP process. Installation, process supervision, and client configuration
-are user-managed; there is no custom installer or `gw service` command. HTTP serving
-and live `status` requests read the private setup-created token, overridden by an
-explicit `GW_HTTP_TOKEN`. Invalid overrides fail rather than falling back. Only
-explicit `gw setup --transport http` creates a token; `gw token show` explicitly reveals it. Neither
-command configures clients or upstream authorization. Restarting does not revoke
-an unchanged token. `bun run build:standalone` creates a self-contained `dist/gw`
+not stop the HTTP process. Installation and process supervision are user-managed;
+there is no custom installer or `gw service` command. HTTP serving and live `status`
+requests read the private init-created token, overridden by an explicit `GW_HTTP_TOKEN`.
+Invalid overrides fail rather than falling back. Only explicit HTTP setup (`gw init`
+choosing HTTP, or `gw connect --transport http --apply`) creates a token; `gw auth token`
+explicitly reveals it. Restarting does not revoke an unchanged token.
+`bun run build:standalone` creates a self-contained `dist/gw`
 with its Bun runtime, worker entry, version metadata, and QuickJS WASM embedded.
 See [local deployment](local-installation.md) for rotation, migration, and the local
 port-impersonation limitation.
 
 Startup budgets are separate from execution budgets. The gateway uses the same
 `SandboxLimits` upper bounds as constructor and worker-boundary validation, with
-different default execution deadlines. Configuration files are read once; named
+different default execution deadlines; the gateway defaults to a 30-second guest
+deadline and a 60-second total deadline. Configuration files are read once; named
 catalogs are republished after connection/authentication recovery. Each execution
 retains its catalog and connection leases through settlement. One long-lived
 `CodeExecutor` serves all catalog snapshots and MCP instances created by a `Gateway`.
@@ -985,13 +993,22 @@ Separate gateways/processes remain independent.
 
 The CLI resolves an explicit config path before XDG (`$XDG_CONFIG_HOME/codemode-mcp-gateway/config.json`,
 otherwise `~/.config/codemode-mcp-gateway/config.json`) and never implicitly loads cwd configuration.
-`config check` validates offline, `status [server]` reads the actual HTTP daemon,
-and `probe [server]` opens/closes fresh diagnostic connections. Server selection is
-positional; config paths use only `--config`/`-c`. There are no legacy aliases.
+`gw init`/`add`/`remove`/`list`/`import` manage declarations; `gw doctor` validates
+offline and probes live connections, reporting exact fix commands. `gw status [server]`
+queries the running HTTP gateway when available and otherwise reports offline config
+and auth readiness; `status --probe [server]` opens/closes fresh diagnostic connections.
+`gw tools [server]` and `gw tools search <query> [server]` read the running HTTP gateway
+or probe transiently with `--probe`. Server selection is positional; config paths use
+only `--config`/`-c`. There are no legacy aliases.
 Named `auth login`/`auth logout` manage private plaintext OAuth snapshots under
 `$XDG_STATE_HOME/codemode-mcp-gateway/credentials` (default
 `~/.local/state/codemode-mcp-gateway/credentials`), with locks in the sibling `locks`
-directory. The public `fileCredentialStore(connection, { directory? })` implements
+directory. `gw auth login --all` signs in to every server needing authorization, or
+re-registers all with `--force`; explicitly logging into a remote server without
+`oauth` enables `oauth: {}`. Local `{secret:NAME}` files live under
+`$XDG_STATE_HOME/codemode-mcp-gateway/secrets` (default
+`~/.local/state/codemode-mcp-gateway/secrets`). The public
+`fileCredentialStore(connection, { directory? })` implements
 `CredentialStore`; a custom directory must be absolute. Writes sync a mode-0600
 temporary file before atomic replacement in a mode-0700 directory. Keychain/libsecret
 are no longer used; existing users must log in again, and old OS entries are untouched.
@@ -1002,11 +1019,12 @@ Pre-exchange setup failures retry with backoff; transient credential-read failur
 on active sessions leave those sessions usable by subsequent executions. Failed
 token exchanges or persistence after rotation are not retried with unchanged grants.
 An established HTTP session returning 404 is retired and reinitialized for later
-executions without replaying the failed call. A fresh `probe` emits its final report only
-after connection cleanup succeeds; cleanup errors produce a single failure result.
-`status` succeeds on retrieval even if an upstream is degraded; `probe` exits 1
-when an enabled upstream cannot connect. `--json` is supported by `config check`,
-`probe`, and `status`; argument errors use stderr and exit 2. SIGINT/SIGTERM exit
+executions without replaying the failed call. A fresh `status --probe` emits its final
+report only after connection cleanup succeeds; cleanup errors produce a single failure
+result. `status` succeeds on retrieval even if an upstream is degraded; `status --probe`
+exits 1 when an enabled upstream cannot connect; `doctor` exits 1 when any check fails.
+`--json` is supported by `list`, `auth`, `status`, `tools`, `tools search`, and `doctor`;
+argument errors use stderr and exit 2. SIGINT/SIGTERM exit
 130/143 after cleanup; EOF-driven stdio shutdown exits 0.
 See the [gateway guide](../packages/gateway/README.md#named-upstreams-and-hot-recovery)
 for recovery timing and status.

@@ -19,13 +19,18 @@ a separate Bun installation. No release binaries are published yet.
 From the workspace root, `bun run install:gw` combines the build and installation
 to `~/.local/bin/gw`; `--force` is required to replace an existing file or symlink.
 It does not install dependencies, change PATH, prepare credentials, or start a process.
-`gw setup` explicitly prepares a starter configuration without overwriting existing
-files. The starter needs user-supplied upstreams before it can run. `gw serve` uses
-authenticated loopback HTTP by default; `--transport stdio` selects client-owned stdio.
-Only `gw setup --transport http` prepares a private persistent HTTP token;
-`gw serve --transport http` reads that token or the `GW_HTTP_TOKEN` override.
-Client configuration, installation, and process supervision remain user-managed.
-The gateway never edits client configs. Existing upstream definitions and explicit OAuth login remain.
+`gw init` explicitly prepares a starter configuration without overwriting existing
+files; interactive on a TTY, it can also add servers, import existing client configs,
+sign in, and connect a client. The starter needs user-supplied upstreams before it can
+run. `gw serve` uses authenticated loopback HTTP by default; `--transport stdio`
+selects client-owned stdio. `gw init --transport http` (and
+`gw connect <client> --transport http --apply`) prepares a private persistent HTTP token;
+`gw serve` reads that token or the `GW_HTTP_TOKEN` override. Installation and process
+supervision remain user-managed. `gw connect <opencode|claude|codex>` prints client
+configuration by default and only merges it with `--apply` (confirmation or `--yes`,
+preserving symlinks); `gw import` reads existing client configs and extracts literal
+secrets into `{secret:NAME}` storage. Existing upstream definitions and explicit OAuth
+login remain.
 The package's `example` (root
 shortcut `example:server`) starts a client and the gateway,
 discovers the synthetic upstream's tools, and executes a call end to end.
@@ -35,21 +40,29 @@ Examples live in `packages/gateway/examples/` in the checkout, not tarballs. The
 include a local stdio demo, authenticated HTTP client, and optional real-account
 Notion workflow. The default demo prints `5` and needs no setup, credentials, or model.
 
-For standalone HTTP use after building/installing, run `gw setup --transport http`, add your upstreams
-to its displayed configuration, validate with `gw config check`, explicitly authorize
-OAuth upstreams with `gw auth login <server>`, then keep `gw serve` running and
-register its HTTP URL and bearer header in your clients. For client-owned stdio,
-use `args: ["serve", "--transport", "stdio"]` (and `--config <path>` if needed).
-Each stdio launch owns its gateway, executor budget, and upstream connections;
-closing stdin requests cleanup. `gw probe` opens separate diagnostic connections.
-No configuration changes are watched; restart after editing upstream definitions.
+The recommended default is client-owned stdio: run `gw init` (or `gw add <name> <url | -- command...>`,
+or `gw import`), explicitly authorize OAuth upstreams with `gw auth login <server>` and
+store local secrets with `gw auth set <name>`, then wire your client with
+`gw connect <opencode|claude|codex>` (print-only by default; `--apply` merges with
+confirmation or `--yes`, preserving symlinks). For optional shared HTTP use, run
+`gw init --transport http`, add your upstreams to its displayed configuration, keep
+`gw serve` running, and connect clients with `gw connect <client> --transport http`.
+For manual client-owned stdio, use `args: ["serve", "--transport", "stdio"]`
+(and `--config <path>` if needed). Each stdio launch owns its gateway, executor budget,
+and upstream connections; closing stdin requests cleanup. `gw doctor` validates config,
+checks auth/secrets/env, and probes upstreams in one command. `gw status` queries a
+running HTTP gateway or reports offline config/auth readiness, `gw tools` queries a
+running HTTP gateway, and `--probe` tests live connections transiently. No
+configuration changes are watched; restart after editing upstream definitions, though
+`gw auth login` and `gw auth set` notify a running HTTP gateway to reconnect.
 
 HTTP clients use `http://127.0.0.1:4791/mcp` (or your configured port) with
-`Authorization: Bearer <your-private-token>`. `gw status` queries only a running
-HTTP process; `gw token show` explicitly reveals its token. Local upstreams can still require
-their own runtimes even when the gateway binary itself needs none. Stop the gateway,
-replace the binary, and restart for updates; gateway files and OAuth credentials
-remain separate from the executable.
+`Authorization: Bearer <your-private-token>`. `gw status` queries a running HTTP gateway
+when available and otherwise reports offline config and auth readiness; `gw auth token`
+explicitly reveals its token. Local upstreams can still require their own runtimes even
+when the gateway binary itself needs none. Stop the gateway, replace the binary, and
+restart for updates; gateway files, OAuth credentials, and local secrets remain separate
+from the executable.
 
 ## CLI and default configuration
 
@@ -59,57 +72,67 @@ from `--config <path>` (or `-c`), then
 `$XDG_CONFIG_HOME/codemode-mcp-gateway/config.json`, otherwise `~/.config/codemode-mcp-gateway/config.json`.
 An empty XDG variable uses the home fallback; a relative XDG path is rejected.
 The working directory is not searched implicitly.
-Root help groups getting-started, inspection, and authentication commands and shows
-only root flags. Focused help documents command-specific flags, defaults, and examples.
+Root help groups getting-started/server, authentication/secrets, client, and runtime
+inspection commands and shows only root flags. Focused help documents command-specific
+flags, defaults, and examples.
 
 The repository's `docs/local-installation.md` expands installation and native client
 configuration. This README keeps the runtime and credential contracts self-contained
 for installed readers; `dist/index.d.ts` contains supported public API signatures.
-There is no client provisioning or OS service-management command.
+There is no OS service-management command; client configuration is printed by default
+and only merged with `gw connect --apply`.
 
 ```sh
-gw setup                   # Prepare configuration only; no HTTP token or process startup
-gw serve                   # Foreground loopback HTTP service (default)
-gw serve --config ./config.json
-gw config check --json
-gw probe notion --json     # Open/close fresh upstream connections
-gw auth login notion
+gw init                    # Guided setup (creates config.json; --transport http also prepares HTTP token)
+gw add notion https://mcp.notion.com/mcp
+gw add github --secret GITHUB_TOKEN=github_token -- npx -y @modelcontextprotocol/server-github
+gw list --json
+gw remove notion
+gw import                  # Import servers from OpenCode, Claude Code, or Codex
+gw auth                    # Show OAuth, secret, and env readiness per server
+gw auth login notion       # Authorize an OAuth upstream (--all for pending, --force to re-register)
 gw auth logout notion
-gw setup --transport http  # Explicitly prepare an HTTP token as well
+gw auth set github_token   # Store private 0600 local secret for {secret:github_token}
+gw auth unset github_token
+gw auth token              # Explicitly reveal the HTTP token; output is a secret
+gw connect opencode        # Print stdio client config (--apply merges into client config)
+gw doctor                  # Validate config, auth/secrets, and probe upstreams
+gw status                  # Live HTTP status if running, else offline config + auth summary (--probe tests live)
+gw tools                   # First 50 tools (from running HTTP gateway, or --probe)
+gw tools search "query" --probe
+gw serve                   # Foreground loopback HTTP service (default)
 gw serve --transport stdio # Client-owned stdio; stdout is exclusively MCP
-gw status notion --json    # Read only the running HTTP gateway
-gw tools list              # First 50 tools across upstreams
-gw tools list notion       # First 50 tools from one upstream
-gw tools list --offset 50  # Next page across upstreams
-gw tools list notion --offset 50 # Next page from one upstream
-gw tools list notion --all # Print every tool for this upstream
-gw tools list --all        # Print every tool across all upstreams
-gw tools list notion --json # Complete, unpaginated metadata
-gw token show              # Explicitly reveal the HTTP token; output is a secret
 gw --help
 gw --version
 ```
 
-Configuration-based commands accept only `--config`/`-c`; `token show` accepts neither.
-Unknown commands, extra positionals, repeated options, and command-incompatible flags
-are errors. There are no legacy command aliases, positional configuration paths,
-`--stdio`, or `--server` flags. `serve` and `setup` accept `--transport stdio|http`.
-`serve` defaults to HTTP; `setup` defaults to configuration-only preparation and
-creates a token only with `--transport http`. `config check` validates without connecting.
-`probe [server]` opens/closes fresh diagnostic connections from local configuration
-without requiring a gateway HTTP token. `status [server]` reads authenticated
-status from the actual HTTP process and never probes upstreams. It selects from
-the running service, not local upstream definitions, and fails if that server is
-absent. It cannot inspect an existing stdio process. Terminal status includes the
-gateway endpoint, PID, uptime, session count, and upstream table; public failure
-details are wrapped, not truncated. `probe` uses the same table but explicitly
-identifies a fresh connectivity check. Piped status/probe output has no headers:
-TSV columns are upstream name, state, tool count, and public error message (empty
-when absent). Records are not width-truncated; JSON retains service metadata.
-`tools list [server]` also reads only the running HTTP gateway. It lists actual
-tools across upstreams, or filters to one server, with 50 tools per page.
+Configuration-based commands select a configuration file only with `--config`/`-c`
+(never a positional path); `auth token` and `auth unset` accept neither. Unknown
+commands, extra positionals, repeated options, and command-incompatible flags are
+errors. There are no legacy command aliases, positional configuration paths, `--stdio`,
+or `--server` flags. `init`, `serve`, and `connect` accept `--transport stdio|http`.
+`serve` defaults to HTTP; `connect` defaults to print-only
+stdio configuration. `init` creates a starter config.json if missing; it creates a token
+with `--transport http` or when HTTP is chosen interactively. `doctor` validates config,
+checks auth/secrets/env, and probes upstreams.
+`status [server]` queries a running HTTP gateway when available, and falls back to
+offline config and auth readiness when no HTTP gateway is running. `status --probe`
+opens/closes fresh diagnostic connections from local configuration without requiring a
+gateway HTTP token. Against a running gateway, selection uses the service's names, not
+local upstream definitions, and fails if that server is absent; it cannot inspect an
+existing stdio process. Offline fallback selects from configured servers. Terminal status includes the gateway endpoint, PID, uptime, session count,
+and upstream table; public failure details are wrapped, not truncated. `status --probe`
+uses the same table but explicitly identifies a fresh connectivity check. Piped live/probe
+status has no headers: TSV columns are upstream name, state, tool count, and public error
+message (empty when absent); piped offline status columns are server, type, auth, status,
+and next action. Records are not width-truncated; JSON retains service metadata.
+`tools [server]` queries the running HTTP gateway, or connects transiently with `--probe`.
+It lists actual tools across upstreams, or filters to one server, with 50 tools per page.
 `--offset 50` selects the next page, with or without a server argument.
 `--all` prints every tool for the selection (all upstreams if no server is supplied).
+`gw tools search <query> [server]` tests BM25 search against live tools, querying a
+running HTTP gateway or connecting transiently with `--probe`; `--limit` sets the result
+count (default 10).
 Terminal tables fit the available width and use single-line description previews.
 Selected upstreams display original tool names; cross-upstream listings use qualified
 names. Piped output has headerless TSV columns: qualified tool name and description,
@@ -118,28 +141,31 @@ pagination hints move to stderr when piped; `--all` emits only records unless th
 are unavailable-upstream warnings. Empty connected catalogs emit zero piped records.
 Failed, connecting, and disabled upstreams produce brief stderr warnings; `gw status`
 provides public failure details instead of duplicating its table in the tool listing.
-Selection uses the running service's names, not local upstream definitions. No
-connections, discovery refreshes, or tool calls are initiated. `--offset` cannot be
-combined with `--all`. JSON is always complete, unpaginated,
-and untruncated; combining `--json` with `--offset` or `--all` is an argument error.
-JSON returns `{ ok: true, tools, servers }` with qualified names;
-each tool has `server`, `name`, and its full `description`, without schemas or callbacks.
-Older HTTP processes must be restarted with the updated executable to support listing.
-Only `setup --transport http` creates `~/.local/state/codemode-mcp-gateway/token` (or under `XDG_STATE_HOME`),
-with mode 0600 inside an owned, non-symlinked 0700 directory. Symlinked, nonprivate,
-or invalid token files are refused, never fixed or replaced silently. Concurrent
-setup publishes one complete token without clobbering another setup's value.
+Without `--probe`, selection uses the running service's names, not local upstream
+definitions; `--probe` uses local configuration. No connections, discovery refreshes,
+or tool calls are initiated without `--probe`. `--offset` cannot be combined with
+`--all`. JSON is always complete, unpaginated, and untruncated; combining `--json`
+with `--offset` or `--all` is an argument error. JSON returns `{ ok: true, tools, servers }`
+with qualified names; each tool has `server`, `name`, and its full `description`,
+without schemas or callbacks. Older HTTP processes must be restarted with the updated
+executable to support listing.
+Only explicit HTTP setup (`gw init` choosing HTTP, or `gw connect <client> --transport http --apply`)
+creates `~/.local/state/codemode-mcp-gateway/token` (or under `XDG_STATE_HOME`), with mode 0600
+inside an owned, non-symlinked 0700 directory. Symlinked, nonprivate, or invalid token
+files are refused, never fixed or replaced silently. Concurrent initialization publishes
+one complete token without clobbering another's value.
 A supplied `GW_HTTP_TOKEN` overrides the file, including invalid/empty overrides,
 which fail instead of falling back. It must contain 32–256 letters, digits,
-underscores, or hyphens. Environment-managed setup validates the override but
+underscores, or hyphens. Environment-managed initialization validates the override but
 does not save it or create another token. Set it from a private environment,
 not a command argument or tracked configuration. The standalone executable does
 not auto-load cwd `.env` or `bunfig.toml`; inject environment settings explicitly.
 Clients send the same token in their bearer header. Restarting with the same token
 does not revoke it. Rotation requires a changed token, gateway restart, and client
-updates; leaked tokens remain usable until rotation. Only explicit `setup --transport http` creates
-gateway credentials and only explicit `token show` prints one; normal serving, setup output,
-and diagnostics never print it. Stdio setup/serving ignore gateway HTTP credentials.
+updates; leaked tokens remain usable until rotation. Only explicit HTTP initialization
+creates gateway credentials and only explicit `gw auth token` prints one; normal
+serving, `gw init` output, and diagnostics never print it. Stdio initialization and
+serving ignore gateway HTTP credentials.
 An occupied HTTP port always fails without probing
 or adopting the owning process, and no additional upstreams are started.
 HTTP status contains process/session/upstream information, not client registration
@@ -147,23 +173,28 @@ or installation state. CLI status and tool-list requests reject redirects and va
 they do not cryptographically authenticate the server. A process occupying the port
 can capture the persistent token and impersonate an MCP/status server. Host/Origin
 checks do not prevent this; trust the local port owner or use direct stdio.
-Auth login/logout select a positional server name; the name
-can be omitted when exactly one OAuth connection is configured. Logout removes
-local credentials, not the upstream grant. Put options before `-- <server>` for
-leading-hyphen names, for example `gw auth login --config ./config.json -- -notes`.
+Auth login/logout select a positional server name; the name can be omitted when exactly
+one OAuth connection is configured (multiple configured OAuth servers present an
+interactive picker on a TTY). `gw auth login --all` signs in to every server needing
+authorization, or re-registers every OAuth server with `--force`;
+`gw auth login <server> --force` forces a fresh registration. Explicitly logging into a
+remote server that omitted `oauth` auto-enables `oauth: {}` in config.json unless it set
+`oauth: false` or a static Authorization header. Logout removes local credentials, not
+the upstream grant. Put options before `-- <server>` for leading-hyphen names, for
+example `gw auth login --config ./config.json -- -notes`.
 
 Exit codes: 0 for success, 1 for configuration/connection/authentication or runtime
 failure, 2 for invalid arguments, 130 for SIGINT, and 143 for SIGTERM after cleanup.
-The gateway remains running with failed upstreams. `probe` returns 1 when an enabled
-upstream cannot connect; `status` returns 0 when status was retrieved, even for
-degraded upstreams. `tools list` likewise returns 0 when the catalog was retrieved;
-consult `servers` for availability. `--json` is accepted by `config check`, `probe`, `status`, and `tools list`,
-never serving. These commands emit one JSON result for success or operational
-failure; argument errors use stderr and exit 2. Setup exit 0
-means files were prepared, not that upstream definitions, authorization, or clients
-are ready; it reports configuration that still needs editing.
-Setup next steps preserve the selected configuration path and show only the relevant
-transport workflow. Slow probes and browser authorization show a delayed, transient
+The gateway remains running with failed upstreams. `status --probe` returns 1 when an
+enabled upstream cannot connect; `doctor` returns 1 when any check fails; `status`
+(without `--probe`) and `tools` return 0 when status or the catalog was retrieved, even
+for degraded upstreams; consult `servers` for availability. `--json` is accepted by
+`list`, `auth`, `status`, `tools`, `tools search`, and `doctor`, never serving or
+`connect`. These commands emit one JSON result for success or operational failure;
+argument errors use stderr and exit 2. `gw init` exit 0 means files were prepared (and
+interactive prompts completed), not that upstream definitions, authorization, or clients
+are ready; it reports next steps. `gw init` next steps preserve the selected
+configuration path. Slow probes and browser authorization show a delayed, transient
 progress hint only on terminal stderr, never in JSON mode. Cancellation and failures
 clear the hint before returning; no prompts or progress are introduced into MCP stdout.
 
@@ -189,9 +220,12 @@ clear the hint before returning; no prompts or progress are introduced into MCP 
 
 Server names contain letters, digits, `_`, or `-`; `__proto__` is rejected. Local entries use a command
 array, optional `cwd`, and optional `environment`. Remote entries use an HTTP(S)
-`url`, optional header templates, and explicit `oauth: {}` (or `{ "scope": "read" }`)
-to enable OAuth. Omitted/false `oauth` uses an unauthenticated or static-header
-connection. Each entry accepts `disabled: true`. Local `cwd` defaults to the config
+`url`, optional header templates, and explicit `oauth: {}` (or
+`{ "scope": "read", "clientId": "...", "clientSecret": "{secret:name}" }`) to enable
+OAuth. Pre-registered OAuth clients can set `oauth.clientId` and `oauth.clientSecret`;
+`clientSecret` requires `clientId`. Omitted/false `oauth` uses an unauthenticated or
+static-header connection. Each entry accepts `disabled: true`. Optional top-level
+`$schema` is accepted for editor validation. Local `cwd` defaults to the config
 directory; a relative `cwd` resolves from there. Command arguments pass through
 unchanged and the upstream interprets relative arguments from that working directory.
 OAuth storage identity is the server name plus canonical URL.
@@ -260,10 +294,11 @@ transport has already closed or authorization is known unusable; local cleanup
 still completes. Unexpected infrastructure/cleanup failures remain host failures.
 
 The repository's `packages/gateway/examples/multi.json` combines the shared synthetic
-math server and Notion. Probe it with `bun run gw probe --config
-packages/gateway/examples/multi.json`, or configure a client to spawn
-`gw serve --transport stdio --config <absolute-config-path>`. Upstream definitions use
-`mcp.servers`; optional top-level `sandbox` and `service` settings control policy/listening.
+math server and Notion. Inspect it with `bun run gw doctor --config
+packages/gateway/examples/multi.json` (or `gw status --probe`), or configure a client to
+spawn `gw serve --transport stdio --config <absolute-config-path>`. Upstream definitions
+use `mcp.servers`; optional top-level `$schema`, `sandbox`, and `service` settings
+control validation, policy, and listening.
 
 ### Verified interoperability
 
@@ -458,10 +493,13 @@ and does not bound temporary allocations or aggregate memory.
 }
 ```
 
-Header templates expand host environment variables before connecting. Missing
-variables mark that server failed before contacting it. Static headers do not enable OAuth or store credentials.
+Header and environment templates expand `{env:NAME}` from the host environment and
+`{secret:NAME}` from the private local secret store before connecting; the same
+expansion applies to remote `headers`, local `environment`, and `oauth.clientSecret`.
+Missing variables or stored secrets mark that server failed before contacting it.
+Static headers do not enable OAuth or store credentials.
 Optional `sandbox` settings configure the fixed QuickJS policy; app defaults use
-a 5-second guest deadline and 10-second total deadline, unchanged by the library's
+a 30-second guest deadline and 60-second total deadline, unchanged by the library's
 unset deadlines. Guest memory defaults to 256 MiB and hard final output to 16 MiB.
 Other defaults come from codemode.
 
@@ -490,7 +528,8 @@ consume the total-call budget and their wait counts toward execution deadlines.
 
 ### Local OAuth
 
-OAuth is opt-in for an explicitly named HTTP connection:
+OAuth is opt-in for a remote server (or enabled automatically when explicitly logging
+into an eligible remote server that omitted `oauth`):
 
 ```json
 {
@@ -527,8 +566,14 @@ space-delimited scope. Otherwise, login requests the initial `WWW-Authenticate`
 challenge's scopes, falling back to the protected resource's advertised
 scopes, not every scope supported by the authorization server. `offline_access` is
 added when either advertises it. Registration and browser consent request the same
-scopes. To replace an existing incorrectly scoped registration, run
-`gw auth logout <server>`, then `gw auth login <server>`; login alone reuses registration.
+scopes. `gw auth login --all` signs in to every server needing authorization, or
+re-registers every OAuth server with `--force`. To replace an existing incorrectly
+scoped registration, run `gw auth login <server> --force`; login alone reuses
+registration. Explicitly logging into a remote server that omitted `oauth` auto-enables
+`oauth: {}` in config.json unless it set `oauth: false` or a static Authorization
+header. Pre-registered clients can configure `oauth.clientId` and `oauth.clientSecret`;
+`clientSecret` requires `clientId` and supports `{secret:NAME}` and `{env:NAME}`
+templates.
 
 Serving is noninteractive: it loads the current user's saved credential files and
 refreshes them without prompting for browser consent. Missing or revoked authorization
@@ -542,6 +587,15 @@ each file has mode 0600; POSIX ownership and permissions are checked, and Window
 uses inherited user-directory ACLs. Symlinked directories/files and nonregular files
 are rejected. Files are not encrypted by the application: processes running as your
 user can read them. Keep this state outside Git and protect its backups.
+
+Local `{secret:NAME}` values managed by `gw auth set`/`gw auth unset` or extracted by
+`gw import` live in `$XDG_STATE_HOME/codemode-mcp-gateway/secrets` (default
+`~/.local/state/codemode-mcp-gateway/secrets`), one plaintext file per secret with mode
+0600 inside a mode-0700 non-symlinked directory. Secret names match
+`[A-Za-z_][A-Za-z0-9_-]{0,63}`; values must be non-empty single-line strings without
+null bytes. `gw auth set` prompts with hidden input on a TTY or reads one line from
+stdin when piped. Missing referenced secrets fail readiness checks and mark that server
+failed before contacting it.
 
 There is no Keychain/libsecret backend, automatic migration, or storage fallback.
 After upgrading from OS credential storage, restart the gateway and run `gw auth login`
@@ -691,7 +745,9 @@ descriptions, and server statuses without making requests or executing tools. It
 does not include discovery helpers or input schemas. The HTTP host exposes this
 snapshot through authenticated `GET /tools`, without creating an MCP session.
 
-The public entry also exports `Configuration`, `resolveHeaders`, and
+The public entry also exports `Configuration`, template resolution helpers
+(`resolveHeaders`, `resolveEnvironment`, `resolveTemplate`, `referencedTemplates`),
+configuration and secret-store helpers, client config helpers, and
 `serve(configurationPath)`. `serve` owns the complete stdio
 process lifetime, including configuration loading and shutdown listeners. Importing
 the package alone starts neither path. Public signatures ship in `dist/index.d.ts`.
@@ -765,10 +821,14 @@ errors.ts              Controlled public gateway errors
 cli/
   main.ts              Command dispatch, signals, and exit codes
   command.ts           Arguments and focused help
+  connect.ts           Guided init and client connect/apply
+  servers.ts           Add, remove, list, and import servers
+  auth.ts              Auth status, login/logout, secrets, and HTTP token
+  inspect.ts           Status, tools, search, and doctor
   presentation.ts      Terminal and pipe output primitives
+  prompt.ts            Interactive TTY prompts
   status.ts            Status/probe presentation
   tool-list.ts         Tool pagination and presentation
-  setup.ts             Explicit first-run preparation
 
 stdio/
   serve.ts             Client-owned process, MCP transport, and EOF cleanup
@@ -796,7 +856,7 @@ observability/
 
 Gateway startup and recovery passes are serialized, so no separate connection-attempt
 registry is needed. The serving modules own process lifetime, not process supervision,
-client provisioning, or token creation. HTTP response validation is separate from CLI
+client configuration, or token creation. HTTP response validation is separate from CLI
 presentation; shared tool metadata does not depend on either. Public imports still
 use the package root, not these internal paths.
 
@@ -816,8 +876,9 @@ reuse. Examples and source references above are checkout-only, not shipped inter
 ## Current scope
 
 Named upstreams with partial availability and hot credential recovery. Agent-facing
-transport defaults to authenticated loopback Streamable HTTP, with explicit client-owned stdio.
-Users choose how to install and supervise HTTP processes and
+transport supports authenticated loopback Streamable HTTP and client-owned stdio;
+`gw connect` prints stdio configuration by default, while `gw serve` defaults to
+foreground HTTP. Users choose how to install and supervise HTTP processes and
 configure its clients. There is no model loop, remote network hosting, or Node support. Cancellation cannot roll back
 upstream side effects. A Notion validation run and sequential execution baseline
 are recorded; those finite runs do not establish production stability. Aggregate/payload

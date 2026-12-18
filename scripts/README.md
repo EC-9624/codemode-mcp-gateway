@@ -10,8 +10,8 @@ bun run check              # Full source, package, and standalone checks
 ```
 
 Install dependencies first with `bun install --frozen-lockfile --ignore-scripts`.
-Installation changes only the executable. Run `gw setup` separately and configure
-upstreams, clients, PATH, and process supervision yourself. Builds/installations
+Installation changes only the executable. Run `gw init` separately to configure
+upstreams, auth, and clients. Builds/installations
 within one checkout should run serially.
 
 ## Build and artifact checks

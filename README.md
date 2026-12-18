@@ -6,8 +6,8 @@ codemode-mcp-gateway exposes one MCP tool, `execute`, instead of adding every up
 tool schema to your agent's tool catalog. Agents discover tools on demand, inspect
 their schemas, and write JavaScript to combine calls and return relevant results.
 
-Use it with MCP clients such as Claude Code and Codex. The gateway handles tool
-connections and execution—not models or agent loops.
+Use it with MCP clients such as OpenCode, Claude Code, and Codex. The gateway
+handles tool connections and execution—not models or agent loops.
 
 **Status:** Working MVP, not a production-hardened sandbox. Build from source with
 **Bun 1.4.3**.
@@ -32,13 +32,28 @@ standalone verification currently covers macOS arm64.
 
 ### 2. Configure your MCP servers
 
-Prepare the configuration and HTTP authentication token:
+Run the guided setup or add servers directly to `~/.config/codemode-mcp-gateway/config.json`:
 
 ```sh
-gw setup --transport http
+gw init
 ```
 
-Edit `~/.config/codemode-mcp-gateway/config.json`. For example, to connect Notion:
+Or add servers directly (or import what you already configured in OpenCode, Claude Code, or Codex):
+
+```sh
+# Remote server (auto-detects OAuth and offers to sign in)
+gw add notion https://mcp.notion.com/mcp
+
+# Local server with a private secret reference (keeps raw API keys out of dotfiles)
+gw add github --secret GITHUB_PERSONAL_ACCESS_TOKEN=github_token -- npx -y @modelcontextprotocol/server-github
+
+# Or import from OpenCode / Claude Code / Codex
+gw import
+```
+
+`config.json` stays clean, secret-free JSON safe to keep in your dotfiles (symlinks are preserved).
+Raw secrets and OAuth grants live separately in `~/.local/state/codemode-mcp-gateway/` with mode `0600`.
+For example, your auditable `config.json` looks like:
 
 ```json
 {
@@ -48,113 +63,57 @@ Edit `~/.config/codemode-mcp-gateway/config.json`. For example, to connect Notio
         "type": "remote",
         "url": "https://mcp.notion.com/mcp",
         "oauth": {}
-      }
-    }
-  }
-}
-```
-
-Validate the configuration and authorize access:
-
-```sh
-gw config check
-gw auth login notion
-```
-
-Login is explicit and interactive. The running gateway uses saved credentials and
-refreshes them noninteractively.
-
-For a local MCP server, use a command instead:
-
-```json
-{
-  "mcp": {
-    "servers": {
-      "my-server": {
+      },
+      "github": {
         "type": "local",
-        "command": ["bun", "/absolute/path/to/mcp-server.ts"]
+        "command": ["npx", "-y", "@modelcontextprotocol/server-github"],
+        "environment": {
+          "GITHUB_PERSONAL_ACCESS_TOKEN": "{secret:github_token}"
+        }
       }
     }
   }
 }
 ```
 
-The local server must already exist and support MCP over stdio. Its working
-directory defaults to the configuration directory. Local and remote servers can
-coexist under `mcp.servers`.
-
-Setup creates only missing gateway files. It does not configure clients, authorize
-upstreams, or start a process.
-
-### 3. Start the gateway
+Inspect auth readiness and complete any missing sign-ins or local secrets on this machine:
 
 ```sh
+gw auth
+gw auth login --all
+gw auth set github_token
+gw doctor
+```
+
+### 3. Connect your agent
+
+**Stdio (recommended default):** zero background process, zero gateway bearer token, and completely dotfile-safe.
+
+Print the snippet to paste into your client dotfiles, or pass `--apply` to merge with confirmation:
+
+```sh
+gw connect opencode
+gw connect claude
+gw connect codex
+
+# Or merge directly (prompts before writing; preserves symlinks):
+gw connect opencode --apply
+```
+
+**Shared HTTP mode (optional):** if you want multiple clients to share one running gateway, prepare the HTTP token, start `gw serve`, and connect with `--transport http`:
+
+```sh
+gw init --transport http
 gw serve
+gw connect opencode --transport http
 ```
 
-Keep this terminal running. The default endpoint is:
+Retrieve your HTTP bearer token privately when needed with `gw auth token`. **Never commit real tokens or copy them into logs.**
 
-```text
-http://127.0.0.1:4791/mcp
-```
-
-In another terminal, check upstream readiness and browse tools:
-
-```sh
-gw status
-gw tools list
-gw tools list notion
-```
-
-Upstreams connect independently. Connected servers remain usable if another server
-is unavailable.
-
-### 4. Connect your agent
-
-Retrieve your gateway token privately:
-
-```sh
-gw token show
-```
-
-Replace `<your-private-token>` below. **Never commit real tokens or copy them into
-logs.** Gateway HTTP authentication is separate from upstream OAuth.
-
-#### Claude Code
-
-Merge this entry into the user-level `mcpServers` object in `~/.claude.json`,
-preserving existing settings:
-
-```json
-{
-  "mcpServers": {
-    "codemode-mcp-gateway": {
-      "type": "http",
-      "url": "http://127.0.0.1:4791/mcp",
-      "headers": {
-        "Authorization": "Bearer <your-private-token>"
-      }
-    }
-  }
-}
-```
-
-#### Codex
-
-Add this entry to `~/.codex/config.toml`, or `$CODEX_HOME/config.toml`:
-
-```toml
-[mcp_servers.codemode-mcp-gateway]
-url = "http://127.0.0.1:4791/mcp"
-http_headers = { Authorization = "Bearer <your-private-token>" }
-startup_timeout_sec = 60
-tool_timeout_sec = 60
-```
-
-Restart or reconnect your client after editing its configuration.
-
-Both clients can share the running gateway. They do not launch it, and closing
-either client does not stop it.
+For manual stdio configuration, use `"command": "/absolute/path/to/gw"` with
+`"args": ["serve", "--transport", "stdio"]` (append `"--config", "/absolute/path/to/config.json"`
+for a non-default configuration). Each client launch owns its gateway process,
+upstream connections, and execution limits.
 
 ## Discover, inspect, call
 
@@ -227,59 +186,48 @@ return responses.map((response) => {
 ## CLI examples
 
 ```sh
-# Validate configuration without connecting
-gw config check
+# Guided setup & server management (symlink-safe JSON dotfiles)
+gw init
+gw add notion https://mcp.notion.com/mcp
+gw list
+gw remove notion
+gw import
 
-# Test fresh upstream connections, then close them
-gw probe
-gw probe notion
+# Auth & private local secrets
+gw auth
+gw auth login --all
+gw auth login notion --force
+gw auth set github_token
+gw auth token
 
-# Inspect the running HTTP gateway
+# Connect AI clients (print by default; --apply merges safely)
+gw connect opencode
+gw connect claude --apply
+gw connect codex --transport http
+
+# Health, status, and live BM25 tool search
+gw doctor
 gw status
-gw status --json
-
-# Browse its current tool catalog
-gw tools list
-gw tools list notion
-gw tools list notion --offset 50
-gw tools list --all
-gw tools list notion --json
-
-# Authorize an OAuth upstream
-gw auth login notion
+gw status --probe
+gw tools --probe
+gw tools search "create issue" --probe
 
 # Get focused help
 gw help
 gw help auth login
 ```
 
-`status` and `tools list` query the running HTTP gateway. `probe` opens separate,
-temporary upstream connections.
+`status` queries a running HTTP gateway when available and falls back to offline
+config/auth status when no HTTP gateway is running; pass `--probe` to test live
+connections transiently. `doctor` validates config, checks auth/secrets/env, and
+probes upstreams in one command.
 
-Use `--config /path/to/config.json` to select another configuration. Restart the
-gateway after changing upstream definitions.
+Use `--config /path/to/config.json` to select another configuration. `gw auth
+login` and `gw auth set` notify a running HTTP gateway to reconnect after
+credentials change; editing `config.json` still requires restarting the gateway.
 
 See the [gateway guide](packages/gateway/README.md) for full configuration and
 command details.
-
-## Client-owned stdio
-
-If you prefer your client to launch its own gateway, configure a stdio command
-instead of an HTTP endpoint:
-
-```json
-{
-  "command": "/absolute/path/to/gw",
-  "args": ["serve", "--transport", "stdio"]
-}
-```
-
-Each launch owns separate upstream connections and execution limits. No gateway
-HTTP token or listening port is needed. Saved upstream credentials are still
-required where applicable.
-
-For a nondefault configuration, append `"--config", "/absolute/path/to/config.json"`
-to `args`.
 
 ## How it works
 
@@ -327,11 +275,13 @@ See the [execution reference](docs/reference.md) for output and lifecycle detail
 - Guest memory and execution limits do not cap all host work or upstream payload
   allocations.
 - HTTP serving is authenticated and loopback-only.
-- Upstream OAuth credentials are stored locally as plaintext files with owner-only
-  permissions.
+- Upstream OAuth credentials and local `{secret:NAME}` values are stored locally as
+  plaintext files with owner-only permissions (`~/.local/state/codemode-mcp-gateway/credentials/`
+  and `~/.local/state/codemode-mcp-gateway/secrets/`, mode `0600`).
 
-Default gateway limits include four concurrent executions, 100 tool calls per
-execution, ten active calls per execution, and a 256 MiB guest memory limit.
+Default gateway limits include 30-second guest and 60-second total execution
+deadlines, four concurrent executions, 100 tool calls per execution, ten active
+calls per execution, and a 256 MiB guest memory limit.
 
 See [limits and boundaries](packages/codemode/README.md#limits-and-boundaries) and
 [local deployment](docs/local-installation.md) for the complete contracts.
